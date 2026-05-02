@@ -1,6 +1,6 @@
 import { isLikelyUrl } from "./normalizeDomain";
 
-export type SearchEngine = "google_web" | "google_normal" | "duckduckgo" | "brave" | "bing";
+export type SearchEngine = "google_web" | "google_normal" | "duckduckgo" | "brave";
 
 const BLOCKED_SCHEMES = ["javascript:", "data:", "file:", "vbscript:"];
 
@@ -37,9 +37,6 @@ export function buildSearchUrl(input: string, engine: SearchEngine): string | nu
     case "brave":
       // summary=0 disables Brave AI Summary, source=web forces organic web results
       return `https://search.brave.com/search?q=${encoded}&summary=0&source=web`;
-    case "bing":
-      // nosb=1 disables the Copilot sidebar, FORM=QBLH is standard web search form
-      return `https://www.bing.com/search?q=${encoded}&nosb=1&FORM=QBLH`;
     default:
       return `https://www.google.com/search?q=${encoded}&udm=14`;
   }

@@ -36,7 +36,6 @@ const ENGINES: { value: SearchEngine; label: string }[] = [
   { value: "google_normal", label: "Google" },
   { value: "duckduckgo", label: "DuckDuckGo No-AI" },
   { value: "brave", label: "Brave Search" },
-  { value: "bing", label: "Bing (No Copilot)" },
 ];
 
 // ─── Search chips ─────────────────────────────────────────────────────────────
@@ -344,7 +343,6 @@ const ENGINE_ICONS: Record<SearchEngine, string> = {
   google_normal: "G",
   duckduckgo: "D",
   brave: "B",
-  bing: "Ⓑ",
 };
 
 const ENGINE_SHORT: Record<SearchEngine, string> = {
@@ -352,7 +350,6 @@ const ENGINE_SHORT: Record<SearchEngine, string> = {
   google_normal: "Google",
   duckduckgo: "DDG",
   brave: "Brave",
-  bing: "Bing",
 };
 
 const ENGINE_NO_AI: Record<SearchEngine, boolean> = {
@@ -360,7 +357,6 @@ const ENGINE_NO_AI: Record<SearchEngine, boolean> = {
   google_normal: false,
   duckduckgo: true,
   brave: true,
-  bing: true,
 };
 
 const QUICK_ACTIONS = [
@@ -699,6 +695,7 @@ export default function BrowserScreen() {
   const [warningDismissed, setWarningDismissed] = useState(false);
   const [forceLoad, setForceLoad] = useState(false);
   const [aiToast, setAiToast] = useState<{ success: boolean } | null>(null);
+  const [bingWarningUrl, setBingWarningUrl] = useState<string | null>(null);
 
   // ─ refs ─
   const browserRef = useRef<BrowserViewHandle>(null);
@@ -769,6 +766,10 @@ export default function BrowserScreen() {
       const queryText = chipObj && !isLikelyUrl(trimmed) ? `${trimmed} ${chipObj.suffix}` : trimmed;
       const url = buildSearchUrl(queryText, selectedEngine);
       if (!url) return;
+      if (/^https?:\/\/(?:[\w-]+\.)?bing\.com/i.test(url)) {
+        setBingWarningUrl(url);
+        return;
+      }
       setActiveUrl(url);
       setAddressInput(getDisplayUrl(url));
       setIsEditingAddress(false);
@@ -811,6 +812,10 @@ export default function BrowserScreen() {
   }
 
   function handleNavigationRequest(url: string) {
+    if (/^https?:\/\/(?:[\w-]+\.)?bing\.com/i.test(url)) {
+      setBingWarningUrl(url);
+      return;
+    }
     setActiveUrl(url);
     setAddressInput(getDisplayUrl(url));
     setLoadKey((k) => k + 1);
@@ -1359,6 +1364,53 @@ export default function BrowserScreen() {
           }}
         />
       )}
+
+      {/* ── Bing warning modal ── */}
+      <Modal
+        visible={bingWarningUrl !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setBingWarningUrl(null)}
+      >
+        <View style={styles.bingOverlay}>
+          <View style={[styles.bingModal, { backgroundColor: colors.toolbar, borderColor: colors.border }]}>
+            <View style={[styles.bingIconWrap, { backgroundColor: "#FFB02020" }]}>
+              <Feather name="alert-triangle" size={26} color="#FFB020" />
+            </View>
+            <Text style={[styles.bingTitle, { color: colors.foreground }]}>AI Results Warning</Text>
+            <Text style={[styles.bingBody, { color: colors.mutedForeground }]}>
+              Bing contains AI-generated answers and overviews that this browser cannot fully block.{"\n\n"}
+              We recommend using DuckDuckGo, Brave, or Google Web Mode for AI-free results.
+            </Text>
+            <View style={styles.bingActions}>
+              <Pressable
+                style={[styles.bingBtnClose, { borderColor: colors.border }]}
+                onPress={() => setBingWarningUrl(null)}
+              >
+                <Text style={[styles.bingBtnCloseText, { color: colors.foreground }]}>Close</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.bingBtnContinue, { backgroundColor: "#FFB020" }]}
+                onPress={() => {
+                  const url = bingWarningUrl!;
+                  setBingWarningUrl(null);
+                  setActiveUrl(url);
+                  setAddressInput(getDisplayUrl(url));
+                  setIsEditingAddress(false);
+                  setWarningDismissed(false);
+                  setForceLoad(false);
+                  setIsReaderMode(false);
+                  setLoadKey((k) => k + 1);
+                  updateTab(activeTab.id, { url });
+                  Keyboard.dismiss();
+                }}
+              >
+                <Text style={styles.bingBtnContinueText}>Continue Anyway</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1607,5 +1659,70 @@ const styles = StyleSheet.create({
   blockedBtnSecondaryText: { fontSize: 14, fontFamily: "Inter_500Medium" },
   blockedBtnText: { paddingVertical: 8, alignItems: "center" },
   blockedBtnTextLabel: { fontSize: 13, fontFamily: "Inter_500Medium" },
+
+  // Bing warning modal
+  bingOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.72)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 28,
+  },
+  bingModal: {
+    width: "100%",
+    maxWidth: 360,
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 24,
+    alignItems: "center",
+    gap: 12,
+  },
+  bingIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  bingTitle: {
+    fontSize: 17,
+    fontFamily: "Inter_700Bold",
+    textAlign: "center",
+  },
+  bingBody: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    textAlign: "center",
+    lineHeight: 20,
+  },
+  bingActions: {
+    flexDirection: "row",
+    gap: 10,
+    width: "100%",
+    marginTop: 6,
+  },
+  bingBtnClose: {
+    flex: 1,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    paddingVertical: 13,
+    alignItems: "center",
+  },
+  bingBtnCloseText: {
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+  },
+  bingBtnContinue: {
+    flex: 1,
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: "center",
+  },
+  bingBtnContinueText: {
+    fontSize: 14,
+    fontFamily: "Inter_700Bold",
+    color: "#000",
+  },
 
 });

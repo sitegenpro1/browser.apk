@@ -470,10 +470,6 @@ function isBraveSearch(url: string): boolean {
   return /^https?:\/\/search\.brave\.com\/search/i.test(url);
 }
 
-function isBingSearch(url: string): boolean {
-  return /^https?:\/\/(?:www\.)?bing\.com\/search/i.test(url);
-}
-
 function isYouTube(url: string): boolean {
   return /^https?:\/\/(?:www\.)?youtube\.com/i.test(url);
 }
