@@ -393,35 +393,6 @@ const YOUTUBE_AI_SELECTORS = [
   "[aria-label*='AI']",
 ].join(",");
 
-// ─── Bing AI (Copilot) element selectors ─────────────────────────────────────
-const BING_AI_SELECTORS = [
-  // AI Overview / Intelligent answers at top of results
-  "#b_pole",
-  "#b_pole .b_ans",
-  ".b_ans.b_top",
-  "[data-tag='LocalAnswerModule']",
-  "[data-bm]",
-  // Bing AI inline answer blocks (the blue summary box)
-  ".b_no_tap_hl",
-  ".lasso_cont",
-  "[id*='ai-']",
-  "[class*='ai-answer']",
-  "[class*='b_ai']",
-  ".b_ai",
-  "#ai_answer",
-  // Copilot chat sidebar
-  "#b_sydConvCont",
-  "#cib-serp-main",
-  "#cib-action-bar-main",
-  "[id*='cib-']",
-  "[id*='sydney']",
-  "[class*='copilot']",
-  "[class*='Copilot']",
-  "[data-tag='Copilot']",
-  "#b_context",
-  "#tgt_cont",
-].join(",");
-
 // ─── YouTube AI hide script ───────────────────────────────────────────────────
 const YOUTUBE_AI_HIDE_SCRIPT = `
 (function() {
@@ -468,55 +439,6 @@ const YOUTUBE_AI_HIDE_SCRIPT = `
 true;
 `;
 
-// ─── Bing AI (Copilot) hide script ───────────────────────────────────────────
-const BING_AI_HIDE_SCRIPT = `
-(function() {
-  'use strict';
-  try {
-    if (!document.getElementById('hwb-bing-ai-hide')) {
-      var s = document.createElement('style');
-      s.id = 'hwb-bing-ai-hide';
-      s.textContent = ${JSON.stringify(BING_AI_SELECTORS + "{ display:none!important; }")};
-      (document.head || document.documentElement).appendChild(s);
-    }
-
-    function hideBingAi(root) {
-      if (!root || !root.querySelectorAll) return;
-      try {
-        var els = root.querySelectorAll(
-          '#b_pole,#b_sydConvCont,#cib-serp-main,[id*="cib-"],.b_ai,' +
-          '.b_ans.b_top,.b_no_tap_hl,.lasso_cont,#ai_answer,' +
-          '[id*="sydney"],[class*="copilot"],[class*="Copilot"]'
-        );
-        for (var i = 0; i < els.length; i++) {
-          els[i].style.setProperty('display', 'none', 'important');
-        }
-      } catch(e) {}
-    }
-
-    hideBingAi(document.body);
-
-    if (window.MutationObserver && !window.__hwb_bing_obs) {
-      window.__hwb_bing_obs = true;
-      var t;
-      new MutationObserver(function(ms) {
-        clearTimeout(t);
-        t = setTimeout(function() {
-          ms.forEach(function(m) {
-            m.addedNodes.forEach(function(n) { if (n.nodeType === 1) hideBingAi(n); });
-          });
-        }, 200);
-      }).observe(document.body, { childList: true, subtree: true });
-    }
-
-    if (!window.__hwb_bing_delayed) {
-      window.__hwb_bing_delayed = true;
-      setTimeout(function() { try { hideBingAi(document.body); } catch(e) {} }, 1500);
-    }
-  } catch(e) {}
-})();
-true;
-`;
 
 // ─── Scroll position tracking script ─────────────────────────────────────────
 // Posts {type:'scrolltop',atTop:bool} when scroll crosses the top boundary.
@@ -614,8 +536,6 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
         webViewRef.current?.injectJavaScript(DDG_AI_HIDE_SCRIPT);
       } else if (isBraveSearch(curUrl)) {
         webViewRef.current?.injectJavaScript(BRAVE_AI_HIDE_SCRIPT);
-      } else if (isBingSearch(curUrl)) {
-        webViewRef.current?.injectJavaScript(BING_AI_HIDE_SCRIPT);
       } else if (isYouTube(curUrl)) {
         webViewRef.current?.injectJavaScript(YOUTUBE_AI_HIDE_SCRIPT);
       }
