@@ -335,24 +335,29 @@ function FooterBtn({
   );
 }
 
-// ─── Quick button ─────────────────────────────────────────────────────────────
-
-function QuickBtn({ icon, label, color, onPress }: { icon: any; label: string; color: string; onPress: () => void }) {
-  return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.quickBtn,
-        { backgroundColor: color + "18", borderColor: color + "40", opacity: pressed ? 0.7 : 1 },
-      ]}
-      onPress={onPress}
-    >
-      <Feather name={icon} size={16} color={color} />
-      <Text style={[styles.quickBtnLabel, { color }]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 // ─── Home page ────────────────────────────────────────────────────────────────
+
+const ENGINE_ICONS: Record<SearchEngine, string> = {
+  google_web: "G",
+  google_normal: "G",
+  duckduckgo: "D",
+  brave: "B",
+};
+
+const ENGINE_SHORT: Record<SearchEngine, string> = {
+  google_web: "Web Mode",
+  google_normal: "Google",
+  duckduckgo: "DDG",
+  brave: "Brave",
+};
+
+const QUICK_ACTIONS = [
+  { id: "check", icon: "shield", label: "Check", colorKey: "watch" as const },
+  { id: "history", icon: "clock", label: "History", colorKey: "mutedForeground" as const },
+  { id: "bookmarks", icon: "bookmark", label: "Saved", colorKey: "primary" as const },
+  { id: "research", icon: "cpu", label: "Research", colorKey: "clean" as const },
+  { id: "report", icon: "flag", label: "Report", colorKey: "warn" as const },
+];
 
 function HomeTab({
   colors,
@@ -387,30 +392,36 @@ function HomeTab({
 }) {
   const [query, setQuery] = useState("");
 
+  const actionHandlers: Record<string, () => void> = {
+    check: onCheck, history: onHistory, bookmarks: onBookmarks, research: onResearch, report: onReport,
+  };
+
   return (
     <ScrollView
-      style={[styles.home, { backgroundColor: colors.background }]}
-      contentContainerStyle={styles.homeContent}
+      style={[homeStyles.root, { backgroundColor: colors.background }]}
+      contentContainerStyle={homeStyles.content}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
-      {/* Logo / hero */}
-      <View style={styles.homeLogo}>
-        <View style={[styles.homeLogoMark, { backgroundColor: colors.primary + "18" }]}>
-          <Text style={[styles.homeLogoLetter, { color: colors.primary }]}>H</Text>
+      {/* ── Hero ── */}
+      <View style={homeStyles.hero}>
+        <View style={[homeStyles.logoRing, { borderColor: colors.primary + "50", backgroundColor: colors.primary + "18" }]}>
+          <View style={[homeStyles.logoInner, { backgroundColor: colors.primary }]}>
+            <Text style={homeStyles.logoLetter}>H</Text>
+          </View>
         </View>
-        <Text style={[styles.homeTitle, { color: colors.foreground }]}>Human Web Browser</Text>
-        <Text style={[styles.homeSubtitle, { color: colors.mutedForeground }]}>
-          Search without AI overviews.
-        </Text>
+        <Text style={[homeStyles.heroTitle, { color: colors.foreground }]}>Human Web</Text>
+        <Text style={[homeStyles.heroSub, { color: colors.primary }]}>No AI Overviews. Real results.</Text>
       </View>
 
-      {/* Search bar */}
-      <View style={[styles.homeSearch, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Feather name="search" size={15} color={colors.mutedForeground} />
+      {/* ── Search bar ── */}
+      <View style={[homeStyles.searchWrap, { backgroundColor: colors.input, borderColor: colors.primary + "50" }]}>
+        <View style={[homeStyles.searchIcon, { backgroundColor: colors.primary }]}>
+          <Feather name="search" size={15} color="#fff" />
+        </View>
         <TextInput
-          style={[styles.homeSearchInput, { color: colors.foreground }]}
-          placeholder="Search or enter address"
+          style={[homeStyles.searchInput, { color: colors.foreground }]}
+          placeholder="Search anything or enter URL"
           placeholderTextColor={colors.mutedForeground}
           value={query}
           onChangeText={setQuery}
@@ -423,107 +434,201 @@ function HomeTab({
         {query.length > 0 && (
           <Pressable
             onPress={() => { onNavigate(query); setQuery(""); }}
-            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+            style={({ pressed }) => [homeStyles.searchGo, { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1 }]}
           >
-            <Feather name="arrow-right" size={17} color={colors.primary} />
+            <Feather name="arrow-right" size={16} color="#fff" />
           </Pressable>
         )}
       </View>
 
-      {/* Engine chips */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.chipScrollContainer}
-        contentContainerStyle={styles.chipScroll}
-      >
-        {ENGINES.map((e) => (
-          <Pressable
-            key={e.value}
-            onPress={() => { setSelectedEngine(e.value); Haptics.selectionAsync(); }}
-            style={[
-              styles.engineChip,
-              {
-                backgroundColor: selectedEngine === e.value ? colors.primary + "20" : colors.card,
-                borderColor: selectedEngine === e.value ? colors.primary + "80" : colors.border,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.engineChipText,
-                { color: selectedEngine === e.value ? colors.primary : colors.mutedForeground },
-              ]}
+      {/* ── Engine selector ── */}
+      <View style={[homeStyles.engineCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <Text style={[homeStyles.engineLabel, { color: colors.mutedForeground }]}>ENGINE</Text>
+        <View style={homeStyles.engineRow}>
+          {ENGINES.map((e) => {
+            const active = selectedEngine === e.value;
+            return (
+              <Pressable
+                key={e.value}
+                onPress={() => { setSelectedEngine(e.value); Haptics.selectionAsync(); }}
+                style={({ pressed }) => [
+                  homeStyles.engineBtn,
+                  {
+                    backgroundColor: active ? colors.primary : colors.input,
+                    borderColor: active ? colors.primary : "transparent",
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
+                <Text style={[homeStyles.engineBtnLetter, { color: active ? "#fff" : colors.mutedForeground }]}>
+                  {ENGINE_ICONS[e.value]}
+                </Text>
+                <Text style={[homeStyles.engineBtnText, { color: active ? "#fff" : colors.mutedForeground }]}>
+                  {ENGINE_SHORT[e.value]}
+                </Text>
+                {active && e.value === "google_web" && (
+                  <View style={homeStyles.engineBadge}>
+                    <Text style={homeStyles.engineBadgeText}>AI-FREE</Text>
+                  </View>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      {/* ── Modifier chips ── */}
+      <View style={homeStyles.modifiersBlock}>
+        <View style={homeStyles.modifiersHeader}>
+          <Text style={[homeStyles.modifiersTitle, { color: colors.mutedForeground }]}>FILTER</Text>
+          {activeChip && (
+            <Pressable onPress={() => setActiveChip(null)} hitSlop={8}>
+              <Text style={[homeStyles.modifiersClear, { color: colors.primary }]}>Clear</Text>
+            </Pressable>
+          )}
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={homeStyles.modifiersScroll}>
+          {SEARCH_CHIPS.map((chip) => {
+            const active = activeChip === chip.id;
+            return (
+              <Pressable
+                key={chip.id}
+                onPress={() => { setActiveChip(active ? null : chip.id); Haptics.selectionAsync(); }}
+                style={({ pressed }) => [
+                  homeStyles.modChip,
+                  {
+                    backgroundColor: active ? colors.primary : colors.card,
+                    borderColor: active ? colors.primary : colors.border,
+                    opacity: pressed ? 0.75 : 1,
+                  },
+                ]}
+              >
+                <Text style={[homeStyles.modChipText, { color: active ? "#fff" : colors.mutedForeground }]}>
+                  {chip.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* ── Quick actions 5-grid ── */}
+      <View style={homeStyles.actionsGrid}>
+        {QUICK_ACTIONS.map((a) => {
+          const color = colors[a.colorKey];
+          return (
+            <Pressable
+              key={a.id}
+              onPress={actionHandlers[a.id]}
+              style={({ pressed }) => [homeStyles.actionCell, { backgroundColor: color + "14", opacity: pressed ? 0.7 : 1 }]}
             >
-              {e.label}
-            </Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-
-      {/* Search modifier chips */}
-      <View style={styles.sectionLabelRow}>
-        <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>Search modifiers</Text>
-        {activeChip && (
-          <Pressable onPress={() => setActiveChip(null)}>
-            <Text style={[styles.clearChip, { color: colors.primary }]}>Clear</Text>
-          </Pressable>
-        )}
-      </View>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.chipScrollContainer}
-        contentContainerStyle={styles.chipScroll}
-      >
-        {SEARCH_CHIPS.map((chip) => (
-          <Pressable
-            key={chip.id}
-            onPress={() => { setActiveChip(activeChip === chip.id ? null : chip.id); Haptics.selectionAsync(); }}
-            style={[
-              styles.searchChip,
-              {
-                backgroundColor: activeChip === chip.id ? colors.primary + "20" : colors.card,
-                borderColor: activeChip === chip.id ? colors.primary : colors.border,
-              },
-            ]}
-          >
-            <Text style={[styles.searchChipText, { color: activeChip === chip.id ? colors.primary : colors.mutedForeground }]}>
-              {chip.label}
-            </Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-
-      {/* Quick actions */}
-      <View style={styles.quickRow}>
-        <QuickBtn icon="shield" label="Check" color={colors.watch} onPress={onCheck} />
-        <QuickBtn icon="flag" label="Report" color={colors.warn} onPress={onReport} />
-        <QuickBtn icon="clock" label="History" color={colors.mutedForeground} onPress={onHistory} />
-        <QuickBtn icon="bookmark" label="Saved" color={colors.primary} onPress={onBookmarks} />
-        <QuickBtn icon="folder" label="Research" color={colors.clean} onPress={onResearch} />
+              <View style={[homeStyles.actionIconRing, { backgroundColor: color + "22" }]}>
+                <Feather name={a.icon as any} size={18} color={color} />
+              </View>
+              <Text style={[homeStyles.actionLabel, { color }]}>{a.label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
 
-      {/* Stats */}
-      <View style={[styles.stats, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={styles.statItem}>
-          <Text style={[styles.statNum, { color: colors.clean }]}>{aiHiddenCount}</Text>
-          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>AI hidden</Text>
+      {/* ── Stats bar ── */}
+      <View style={[homeStyles.statsBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={homeStyles.statCell}>
+          <Text style={[homeStyles.statVal, { color: colors.clean }]}>{aiHiddenCount}</Text>
+          <Text style={[homeStyles.statKey, { color: colors.mutedForeground }]}>AI Blocked</Text>
         </View>
-        <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-        <View style={styles.statItem}>
-          <Text style={[styles.statNum, { color: colors.foreground }]}>{totalWarnedDomains}</Text>
-          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>warned</Text>
+        <View style={[homeStyles.statSep, { backgroundColor: colors.border }]} />
+        <View style={homeStyles.statCell}>
+          <Text style={[homeStyles.statVal, { color: colors.warn }]}>{totalWarnedDomains}</Text>
+          <Text style={[homeStyles.statKey, { color: colors.mutedForeground }]}>Warned Sites</Text>
         </View>
-        <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-        <View style={styles.statItem}>
-          <Text style={[styles.statNum, { color: colors.foreground }]}>{totalReports}</Text>
-          <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>reports</Text>
+        <View style={[homeStyles.statSep, { backgroundColor: colors.border }]} />
+        <View style={homeStyles.statCell}>
+          <Text style={[homeStyles.statVal, { color: colors.primary }]}>{totalReports}</Text>
+          <Text style={[homeStyles.statKey, { color: colors.mutedForeground }]}>Reports</Text>
         </View>
       </View>
     </ScrollView>
   );
 }
+
+const homeStyles = StyleSheet.create({
+  root: { flex: 1 },
+  content: { paddingHorizontal: 18, paddingTop: 28, paddingBottom: 120, gap: 18 },
+
+  hero: { alignItems: "center", paddingTop: 8, paddingBottom: 4, gap: 8 },
+  logoRing: {
+    width: 80, height: 80, borderRadius: 24, borderWidth: 2,
+    alignItems: "center", justifyContent: "center", marginBottom: 4,
+  },
+  logoInner: {
+    width: 56, height: 56, borderRadius: 16,
+    alignItems: "center", justifyContent: "center",
+  },
+  logoLetter: { fontSize: 28, fontFamily: "Inter_700Bold", color: "#fff" },
+  heroTitle: { fontSize: 26, fontFamily: "Inter_700Bold", letterSpacing: -0.8 },
+  heroSub: { fontSize: 13, fontFamily: "Inter_600SemiBold", letterSpacing: 0.2 },
+
+  searchWrap: {
+    flexDirection: "row", alignItems: "center", borderRadius: 16,
+    borderWidth: 1.5, height: 56, paddingRight: 6, paddingLeft: 6, gap: 10,
+  },
+  searchIcon: {
+    width: 38, height: 38, borderRadius: 11,
+    alignItems: "center", justifyContent: "center",
+  },
+  searchInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", height: 56 },
+  searchGo: {
+    width: 38, height: 38, borderRadius: 11,
+    alignItems: "center", justifyContent: "center",
+  },
+
+  engineCard: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 10 },
+  engineLabel: { fontSize: 10, fontFamily: "Inter_700Bold", letterSpacing: 1.2 },
+  engineRow: { flexDirection: "row", gap: 8 },
+  engineBtn: {
+    flex: 1, borderRadius: 12, borderWidth: 1.5,
+    paddingVertical: 10, alignItems: "center", gap: 3,
+  },
+  engineBtnLetter: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  engineBtnText: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
+  engineBadge: {
+    backgroundColor: "#00D4A0", borderRadius: 4,
+    paddingHorizontal: 4, paddingVertical: 1,
+  },
+  engineBadgeText: { fontSize: 8, fontFamily: "Inter_700Bold", color: "#000" },
+
+  modifiersBlock: { gap: 8 },
+  modifiersHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  modifiersTitle: { fontSize: 10, fontFamily: "Inter_700Bold", letterSpacing: 1.2 },
+  modifiersClear: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  modifiersScroll: { gap: 8, flexDirection: "row" },
+  modChip: {
+    paddingHorizontal: 14, paddingVertical: 8,
+    borderRadius: 20, borderWidth: 1.5,
+  },
+  modChipText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+
+  actionsGrid: { flexDirection: "row", gap: 8 },
+  actionCell: {
+    flex: 1, borderRadius: 14, paddingVertical: 14,
+    alignItems: "center", gap: 8,
+  },
+  actionIconRing: {
+    width: 40, height: 40, borderRadius: 12,
+    alignItems: "center", justifyContent: "center",
+  },
+  actionLabel: { fontSize: 10, fontFamily: "Inter_700Bold", letterSpacing: 0.3 },
+
+  statsBar: {
+    flexDirection: "row", borderRadius: 16, borderWidth: 1,
+    paddingVertical: 16, overflow: "hidden",
+  },
+  statCell: { flex: 1, alignItems: "center", gap: 3 },
+  statVal: { fontSize: 22, fontFamily: "Inter_700Bold" },
+  statKey: { fontSize: 10, fontFamily: "Inter_600SemiBold", letterSpacing: 0.2 },
+  statSep: { width: 1, marginVertical: 6 },
+});
 
 // ─── Main browser screen ──────────────────────────────────────────────────────
 
