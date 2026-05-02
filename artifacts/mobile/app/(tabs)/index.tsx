@@ -704,6 +704,7 @@ export default function BrowserScreen() {
   const browserRef = useRef<BrowserViewHandle>(null);
   const addressRef = useRef<TextInput>(null);
   const prevTabIdRef = useRef(activeTab.id);
+  const scrollTopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ─ derived ─
   const isHome = !activeUrl;
@@ -742,8 +743,12 @@ export default function BrowserScreen() {
       setSelectedText("");
       setCanGoBack(false);
       setCanGoForward(false);
-      setIsAtScrollTop(true);
+      setIsAtScrollTop(false);
       setIsRefreshing(false);
+      if (scrollTopTimerRef.current) {
+        clearTimeout(scrollTopTimerRef.current);
+        scrollTopTimerRef.current = null;
+      }
       if (url) setLoadKey((k) => k + 1);
     }
   }, [activeTab.id]);
@@ -810,6 +815,23 @@ export default function BrowserScreen() {
     setAddressInput(getDisplayUrl(url));
     setLoadKey((k) => k + 1);
     updateTab(activeTab.id, { url });
+  }
+
+  // Debounced handler: only enable pull-to-refresh after resting at top for 700ms.
+  // Without debounce, a fast scroll back to top immediately enables RefreshControl
+  // and any slight upward flick accidentally triggers a refresh.
+  function handleScrollAtTop(atTop: boolean) {
+    if (scrollTopTimerRef.current) {
+      clearTimeout(scrollTopTimerRef.current);
+      scrollTopTimerRef.current = null;
+    }
+    if (!atTop) {
+      setIsAtScrollTop(false);
+    } else {
+      scrollTopTimerRef.current = setTimeout(() => {
+        setIsAtScrollTop(true);
+      }, 700);
+    }
   }
 
   function handleRefresh() {
@@ -1240,7 +1262,7 @@ export default function BrowserScreen() {
             onNavigationRequest={handleNavigationRequest}
             onAiHideResult={handleAiHideResult}
             onTextSelection={handleTextSelection}
-            onScrollAtTop={setIsAtScrollTop}
+            onScrollAtTop={handleScrollAtTop}
           />
         </ScrollView>
       )}

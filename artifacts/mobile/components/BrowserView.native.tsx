@@ -395,6 +395,21 @@ const YOUTUBE_AI_SELECTORS = [
 
 // ─── Bing AI (Copilot) element selectors ─────────────────────────────────────
 const BING_AI_SELECTORS = [
+  // AI Overview / Intelligent answers at top of results
+  "#b_pole",
+  "#b_pole .b_ans",
+  ".b_ans.b_top",
+  "[data-tag='LocalAnswerModule']",
+  "[data-bm]",
+  // Bing AI inline answer blocks (the blue summary box)
+  ".b_no_tap_hl",
+  ".lasso_cont",
+  "[id*='ai-']",
+  "[class*='ai-answer']",
+  "[class*='b_ai']",
+  ".b_ai",
+  "#ai_answer",
+  // Copilot chat sidebar
   "#b_sydConvCont",
   "#cib-serp-main",
   "#cib-action-bar-main",
@@ -403,10 +418,7 @@ const BING_AI_SELECTORS = [
   "[class*='copilot']",
   "[class*='Copilot']",
   "[data-tag='Copilot']",
-  ".b_ans.b_top",
   "#b_context",
-  ".b_ai",
-  ".b_no_tap_hl",
   "#tgt_cont",
 ].join(",");
 
@@ -471,7 +483,11 @@ const BING_AI_HIDE_SCRIPT = `
     function hideBingAi(root) {
       if (!root || !root.querySelectorAll) return;
       try {
-        var els = root.querySelectorAll('#b_sydConvCont,#cib-serp-main,[id*="cib-"],.b_ai');
+        var els = root.querySelectorAll(
+          '#b_pole,#b_sydConvCont,#cib-serp-main,[id*="cib-"],.b_ai,' +
+          '.b_ans.b_top,.b_no_tap_hl,.lasso_cont,#ai_answer,' +
+          '[id*="sydney"],[class*="copilot"],[class*="Copilot"]'
+        );
         for (var i = 0; i < els.length; i++) {
           els[i].style.setProperty('display', 'none', 'important');
         }
