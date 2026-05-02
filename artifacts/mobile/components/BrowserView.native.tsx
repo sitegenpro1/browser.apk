@@ -37,18 +37,26 @@ const BLOCKED_SCHEMES = ["javascript:", "data:", "file:", "intent:", "vbscript:"
 
 // ─── Google AI element selectors ─────────────────────────────────────────────
 const GOOGLE_AI_SELECTORS = [
+  // AI Overview result blocks
   ".SOVli", ".M8OgIe", ".zxU76d", ".YyVfkd", ".I6TXqe", ".ULSxyf",
   ".Wt6efb", ".sATSHe", ".kHMNrc", ".OJXvsb", ".TQc1id", ".c2xzTb",
   ".pGEuQe", ".LLtSOc",
   "[jsname='rymPhb']",
   "[data-feature-id='GENERATIVE_AI_OVERVIEW']",
   "[data-content-feature='1']",
+  // AI Mode nav tab (links to udm=50)
+  "a[href*='udm=50']",
+  "[data-name='AI Mode']",
+  ".LFM2Fb",
+  "[jsname='kEVIq']",
+  // "Try AI" / "AI Mode" promo chips
+  "[data-async-type='ai_mode_entry']",
+  ".XqA0Kb",
 ].join(",");
 
 // ─── DuckDuckGo AI element selectors ─────────────────────────────────────────
-// DDG AI answers live in .dg-api-result, .react-results--main .ia-module,
-// .result--more, .js-carousel, .zci-wrapper, .answer
 const DDG_AI_SELECTORS = [
+  // AI answer blocks in results
   ".dg-api-result",
   ".zci-wrapper",
   ".zci",
@@ -60,11 +68,21 @@ const DDG_AI_SELECTORS = [
   ".ia-module",
   "[class*='AIAnswer']",
   "[class*='ai-result']",
+  // AI Chat nav button in header
+  "a[href='/chat']",
+  "a[href*='duckduckgo.com/chat']",
+  "[data-testid='duckbar-ai-chat']",
+  ".nav-link--chat",
+  ".nav--ai",
+  ".header-nav--ai",
+  // DuckAssist promo banners
+  "[class*='duckassist']",
+  "[class*='DuckAssist']",
 ].join(",");
 
 // ─── Brave Search AI selectors ────────────────────────────────────────────────
-// Brave AI summary lives in .answer-summary, #summarizer, .snippet
 const BRAVE_AI_SELECTORS = [
+  // AI Summary block
   "#summarizer",
   ".answer-summary",
   ".snippet--faq",
@@ -74,6 +92,20 @@ const BRAVE_AI_SELECTORS = [
   "[class*='Summarizer']",
   "[class*='summarizer']",
   ".infobox",
+  // Leo AI chat button and sidebar
+  "#show-leo-button",
+  "#leo-sidebar",
+  "#leo-panel",
+  "#leo-main",
+  ".show-leo-button",
+  "[class*='LeoButton']",
+  "[class*='leo-button']",
+  "button[aria-label*='Leo']",
+  "button[title*='Leo']",
+  "[data-testid='leo-button']",
+  // "Summarize with AI" action buttons
+  "button[data-key='summarize']",
+  "[class*='summarize-btn']",
 ].join(",");
 
 // ─── Google AI hide script ────────────────────────────────────────────────────
@@ -93,25 +125,43 @@ const GOOGLE_AI_HIDE_SCRIPT = `
     function hideByText(root) {
       if (!root || !root.querySelectorAll) return;
       try {
-        var els = root.querySelectorAll('h1,h2,h3,h4,[role="heading"],.HDFzf,.sATSHe,.oIk2Cb');
+        // Scan headings, nav tab links, and known Google tab/chip containers
+        var els = root.querySelectorAll(
+          'h1,h2,h3,h4,[role="heading"],.HDFzf,.sATSHe,.oIk2Cb,.hdtb-mitem,a.nPDzT,a.LatpMc,[role="tab"]'
+        );
         for (var i = 0; i < els.length; i++) {
           var el = els[i];
-          var t = (el.textContent || '').trim();
+          var txt = (el.textContent || '').trim();
           for (var k = 0; k < kws.length; k++) {
-            if (t.indexOf(kws[k]) !== -1) {
+            if (txt.indexOf(kws[k]) !== -1) {
+              // Hide the element and walk up to find a suitable container to nuke
               var p = el;
-              for (var j = 0; j < 8; j++) {
+              for (var j = 0; j < 6; j++) {
                 if (!p.parentElement) break;
                 p = p.parentElement;
                 var cn = String(p.className || '');
-                if (cn.indexOf('g ') !== -1 || cn.indexOf('kp-') !== -1 || cn.indexOf('SOV') !== -1 ||
-                    cn.indexOf('M8O') !== -1 || p.tagName === 'SECTION' || (p.offsetHeight && p.offsetHeight > 60)) {
+                if (cn.indexOf('g ') !== -1 || cn.indexOf('kp-') !== -1 ||
+                    cn.indexOf('SOV') !== -1 || cn.indexOf('M8O') !== -1 ||
+                    cn.indexOf('hdtb') !== -1 || cn.indexOf('oIk2') !== -1 ||
+                    p.tagName === 'SECTION' || p.tagName === 'LI' ||
+                    (p.offsetHeight && p.offsetHeight > 40 && p.offsetHeight < 80)) {
                   p.style.setProperty('display', 'none', 'important');
                   break;
                 }
               }
+              el.style.setProperty('display', 'none', 'important');
               break;
             }
+          }
+        }
+        // Also directly nuke any link that goes to udm=50 (AI Mode) and its parent tab item
+        var aiLinks = root.querySelectorAll ? root.querySelectorAll('a[href*="udm=50"]') : [];
+        for (var ii = 0; ii < aiLinks.length; ii++) {
+          var lnk = aiLinks[ii];
+          lnk.style.setProperty('display', 'none', 'important');
+          if (lnk.parentElement) lnk.parentElement.style.setProperty('display', 'none', 'important');
+          if (lnk.parentElement && lnk.parentElement.parentElement) {
+            lnk.parentElement.parentElement.style.setProperty('display', 'none', 'important');
           }
         }
       } catch(e2) {}
@@ -119,7 +169,8 @@ const GOOGLE_AI_HIDE_SCRIPT = `
 
     hideByText(document.body);
 
-    if (window.MutationObserver) {
+    if (window.MutationObserver && !window.__hwb_g_obs) {
+      window.__hwb_g_obs = true;
       var t2;
       new MutationObserver(function(ms) {
         clearTimeout(t2);
@@ -129,6 +180,13 @@ const GOOGLE_AI_HIDE_SCRIPT = `
           });
         }, 150);
       }).observe(document.body, { childList: true, subtree: true });
+    }
+
+    // Delayed second pass — catches AI elements injected 1-2s after initial render
+    if (!window.__hwb_g_delayed) {
+      window.__hwb_g_delayed = true;
+      setTimeout(function() { try { hideByText(document.body); } catch(e) {} }, 1500);
+      setTimeout(function() { try { hideByText(document.body); } catch(e) {} }, 3000);
     }
 
     window.ReactNativeWebView && window.ReactNativeWebView.postMessage(
@@ -158,9 +216,17 @@ const DDG_AI_HIDE_SCRIPT = `
     function hideDDGAi(root) {
       if (!root || !root.querySelectorAll) return;
       try {
-        var els = root.querySelectorAll('.dg-api-result,.zci,.zci-wrapper,.answer');
+        // AI answer blocks
+        var els = root.querySelectorAll('.dg-api-result,.zci,.zci-wrapper,.answer,.ia-module');
         for (var i = 0; i < els.length; i++) {
           els[i].style.setProperty('display', 'none', 'important');
+        }
+        // AI Chat nav button — find links pointing to /chat and hide them + parent nav item
+        var chatLinks = root.querySelectorAll('a[href="/chat"],a[href*="duckduckgo.com/chat"],[data-testid="duckbar-ai-chat"]');
+        for (var j = 0; j < chatLinks.length; j++) {
+          var lnk = chatLinks[j];
+          lnk.style.setProperty('display', 'none', 'important');
+          if (lnk.parentElement) lnk.parentElement.style.setProperty('display', 'none', 'important');
         }
       } catch(e) {}
     }
@@ -178,6 +244,12 @@ const DDG_AI_HIDE_SCRIPT = `
           });
         }, 200);
       }).observe(document.body, { childList: true, subtree: true });
+    }
+
+    // Delayed second pass for late-rendered AI elements
+    if (!window.__hwb_ddg_delayed) {
+      window.__hwb_ddg_delayed = true;
+      setTimeout(function() { try { hideDDGAi(document.body); } catch(e) {} }, 1500);
     }
 
     window.ReactNativeWebView && window.ReactNativeWebView.postMessage(
@@ -207,9 +279,18 @@ const BRAVE_AI_HIDE_SCRIPT = `
     function hideBraveAi(root) {
       if (!root || !root.querySelectorAll) return;
       try {
-        var els = root.querySelectorAll('#summarizer,.answer-summary,[data-type="summarizer"]');
+        // AI Summary blocks
+        var els = root.querySelectorAll('#summarizer,.answer-summary,[data-type="summarizer"],.ai-answer,.summarizer-answer');
         for (var i = 0; i < els.length; i++) {
           els[i].style.setProperty('display', 'none', 'important');
+        }
+        // Leo AI button and sidebar — hide by ID, class, and aria-label
+        var leoEls = root.querySelectorAll(
+          '#show-leo-button,#leo-sidebar,#leo-panel,#leo-main,.show-leo-button,' +
+          'button[aria-label*="Leo"],button[title*="Leo"],[data-testid="leo-button"]'
+        );
+        for (var j = 0; j < leoEls.length; j++) {
+          leoEls[j].style.setProperty('display', 'none', 'important');
         }
       } catch(e) {}
     }
@@ -227,6 +308,12 @@ const BRAVE_AI_HIDE_SCRIPT = `
           });
         }, 200);
       }).observe(document.body, { childList: true, subtree: true });
+    }
+
+    // Delayed second pass for late-rendered Leo/Summary elements
+    if (!window.__hwb_brave_delayed) {
+      window.__hwb_brave_delayed = true;
+      setTimeout(function() { try { hideBraveAi(document.body); } catch(e) {} }, 1500);
     }
 
     window.ReactNativeWebView && window.ReactNativeWebView.postMessage(
@@ -417,15 +504,21 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
       if (lower.startsWith(scheme)) return false;
     }
 
-    // Google Web Mode enforcement:
-    // Only add udm=14 if it's a Google search with NO udm= param at all AND no tbm= param.
-    // This lets the user freely navigate to Images (udm=2), Videos (udm=7), News, etc.
-    // Without this fix, clicking "Images" tab was being intercepted and broken.
-    if (isGoogleSearch(reqUrl) && !reqUrl.includes("udm=") && !reqUrl.includes("tbm=")) {
-      const sep = reqUrl.includes("?") ? "&" : "?";
-      const corrected = reqUrl + sep + "udm=14";
-      onNavigationRequest?.(corrected);
-      return false;
+    if (isGoogleSearch(reqUrl)) {
+      // Block Google AI Mode (udm=50) — redirect straight back to Web Mode (udm=14)
+      if (reqUrl.includes("udm=50")) {
+        const corrected = reqUrl.replace(/udm=50/g, "udm=14");
+        onNavigationRequest?.(corrected);
+        return false;
+      }
+      // Enforce Web Mode on fresh Google searches that have no udm= and no tbm= already.
+      // This preserves free navigation to Images (udm=2), Videos (udm=7), News, Forums, etc.
+      if (!reqUrl.includes("udm=") && !reqUrl.includes("tbm=")) {
+        const sep = reqUrl.includes("?") ? "&" : "?";
+        const corrected = reqUrl + sep + "udm=14";
+        onNavigationRequest?.(corrected);
+        return false;
+      }
     }
 
     return true;
