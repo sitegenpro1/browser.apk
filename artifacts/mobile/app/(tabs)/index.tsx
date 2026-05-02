@@ -33,7 +33,7 @@ import { useColors } from "@/hooks/useColors";
 const ENGINES: { value: SearchEngine; label: string }[] = [
   { value: "google_web", label: "Google Web Mode" },
   { value: "google_normal", label: "Google" },
-  { value: "duckduckgo", label: "DuckDuckGo" },
+  { value: "duckduckgo", label: "DuckDuckGo No-AI" },
   { value: "brave", label: "Brave Search" },
 ];
 
@@ -351,6 +351,13 @@ const ENGINE_SHORT: Record<SearchEngine, string> = {
   brave: "Brave",
 };
 
+const ENGINE_NO_AI: Record<SearchEngine, boolean> = {
+  google_web: true,
+  google_normal: false,
+  duckduckgo: true,
+  brave: true,
+};
+
 const QUICK_ACTIONS = [
   { id: "check", icon: "shield", label: "Check", colorKey: "watch" as const },
   { id: "history", icon: "clock", label: "History", colorKey: "mutedForeground" as const },
@@ -466,9 +473,9 @@ function HomeTab({
                 <Text style={[homeStyles.engineBtnText, { color: active ? "#fff" : colors.mutedForeground }]}>
                   {ENGINE_SHORT[e.value]}
                 </Text>
-                {active && e.value === "google_web" && (
-                  <View style={homeStyles.engineBadge}>
-                    <Text style={homeStyles.engineBadgeText}>AI-FREE</Text>
+                {ENGINE_NO_AI[e.value] && (
+                  <View style={[homeStyles.engineBadge, { backgroundColor: active ? "#00D4A0" : colors.clean + "30" }]}>
+                    <Text style={[homeStyles.engineBadgeText, { color: active ? "#000" : colors.clean }]}>AI-FREE</Text>
                   </View>
                 )}
               </Pressable>
@@ -824,7 +831,7 @@ export default function BrowserScreen() {
     if (browserRef.current) {
       browserRef.current.injectScript(
         next
-          ? `(function(){try{if(document.getElementById('hwb-dark-filter'))return;var s=document.createElement('style');s.id='hwb-dark-filter';s.textContent='html{filter:invert(1) hue-rotate(180deg)!important;}img,video,canvas,picture,svg,iframe{filter:invert(1) hue-rotate(180deg)!important;}';(document.head||document.documentElement).appendChild(s);}catch(e){}})();true;`
+          ? `(function(){try{if(document.getElementById('hwb-dark-filter'))return;var s=document.createElement('style');s.id='hwb-dark-filter';s.textContent='html{filter:invert(1) hue-rotate(180deg)!important;background:#000!important;}img,video,canvas,picture,svg,iframe,embed{filter:invert(1) hue-rotate(180deg)!important;}[style*="background-image"]{filter:invert(1) hue-rotate(180deg)!important;}';(document.head||document.documentElement).appendChild(s);}catch(e){}})();true;`
           : `(function(){try{var s=document.getElementById('hwb-dark-filter');if(s)s.remove();}catch(e){}})();true;`
       );
     }

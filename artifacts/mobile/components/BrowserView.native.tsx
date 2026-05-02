@@ -35,35 +35,56 @@ type Props = {
 
 const BLOCKED_SCHEMES = ["javascript:", "data:", "file:", "intent:", "vbscript:", "blob:"];
 
-// Maintainable list of Google AI element selectors — update this as Google changes its markup
-const AI_CSS_SELECTORS = [
-  ".SOVli",
-  ".M8OgIe",
-  ".zxU76d",
-  ".YyVfkd",
-  ".I6TXqe",
-  ".ULSxyf",
-  ".Wt6efb",
-  ".sATSHe",
-  ".kHMNrc",
-  ".OJXvsb",
-  ".TQc1id",
-  ".c2xzTb",
-  ".pGEuQe",
-  ".LLtSOc",
+// ─── Google AI element selectors ─────────────────────────────────────────────
+const GOOGLE_AI_SELECTORS = [
+  ".SOVli", ".M8OgIe", ".zxU76d", ".YyVfkd", ".I6TXqe", ".ULSxyf",
+  ".Wt6efb", ".sATSHe", ".kHMNrc", ".OJXvsb", ".TQc1id", ".c2xzTb",
+  ".pGEuQe", ".LLtSOc",
   "[jsname='rymPhb']",
   "[data-feature-id='GENERATIVE_AI_OVERVIEW']",
   "[data-content-feature='1']",
 ].join(",");
 
-const AI_HIDE_SCRIPT = `
+// ─── DuckDuckGo AI element selectors ─────────────────────────────────────────
+// DDG AI answers live in .dg-api-result, .react-results--main .ia-module,
+// .result--more, .js-carousel, .zci-wrapper, .answer
+const DDG_AI_SELECTORS = [
+  ".dg-api-result",
+  ".zci-wrapper",
+  ".zci",
+  "[data-testid='dg-result']",
+  ".answer__title",
+  ".answer",
+  ".js-carousel",
+  ".result--more--btn",
+  ".ia-module",
+  "[class*='AIAnswer']",
+  "[class*='ai-result']",
+].join(",");
+
+// ─── Brave Search AI selectors ────────────────────────────────────────────────
+// Brave AI summary lives in .answer-summary, #summarizer, .snippet
+const BRAVE_AI_SELECTORS = [
+  "#summarizer",
+  ".answer-summary",
+  ".snippet--faq",
+  "[data-type='summarizer']",
+  ".ai-answer",
+  ".summarizer-answer",
+  "[class*='Summarizer']",
+  "[class*='summarizer']",
+  ".infobox",
+].join(",");
+
+// ─── Google AI hide script ────────────────────────────────────────────────────
+const GOOGLE_AI_HIDE_SCRIPT = `
 (function() {
   'use strict';
   try {
     if (!document.getElementById('hwb-ai-hide')) {
       var s = document.createElement('style');
       s.id = 'hwb-ai-hide';
-      s.textContent = ${JSON.stringify(AI_CSS_SELECTORS + "{ display:none!important;visibility:hidden!important; }")};
+      s.textContent = ${JSON.stringify(GOOGLE_AI_SELECTORS + "{ display:none!important;visibility:hidden!important; }")};
       (document.head || document.documentElement).appendChild(s);
     }
 
@@ -72,7 +93,7 @@ const AI_HIDE_SCRIPT = `
     function hideByText(root) {
       if (!root || !root.querySelectorAll) return;
       try {
-        var els = root.querySelectorAll('h1,h2,h3,h4,[role="heading"],.HDFzf,.sATSHe,.oIk2Cb,.webanswers-PageHeader__header');
+        var els = root.querySelectorAll('h1,h2,h3,h4,[role="heading"],.HDFzf,.sATSHe,.oIk2Cb');
         for (var i = 0; i < els.length; i++) {
           var el = els[i];
           var t = (el.textContent || '').trim();
@@ -122,16 +143,137 @@ const AI_HIDE_SCRIPT = `
 true;
 `;
 
-const DARK_MODE_ENTER_SCRIPT = `(function(){try{
-  if(document.getElementById('hwb-dark-filter'))return;
-  var s=document.createElement('style');
-  s.id='hwb-dark-filter';
-  s.textContent='html{filter:invert(1) hue-rotate(180deg)!important;}img,video,canvas,picture,svg,iframe{filter:invert(1) hue-rotate(180deg)!important;}';
-  (document.head||document.documentElement).appendChild(s);
-}catch(e){}})();true;`;
+// ─── DuckDuckGo AI hide script ────────────────────────────────────────────────
+const DDG_AI_HIDE_SCRIPT = `
+(function() {
+  'use strict';
+  try {
+    if (!document.getElementById('hwb-ddg-ai-hide')) {
+      var s = document.createElement('style');
+      s.id = 'hwb-ddg-ai-hide';
+      s.textContent = ${JSON.stringify(DDG_AI_SELECTORS + "{ display:none!important; }")};
+      (document.head || document.documentElement).appendChild(s);
+    }
+
+    function hideDDGAi(root) {
+      if (!root || !root.querySelectorAll) return;
+      try {
+        var els = root.querySelectorAll('.dg-api-result,.zci,.zci-wrapper,.answer');
+        for (var i = 0; i < els.length; i++) {
+          els[i].style.setProperty('display', 'none', 'important');
+        }
+      } catch(e) {}
+    }
+
+    hideDDGAi(document.body);
+
+    if (window.MutationObserver && !window.__hwb_ddg_obs) {
+      window.__hwb_ddg_obs = true;
+      var t;
+      new MutationObserver(function(ms) {
+        clearTimeout(t);
+        t = setTimeout(function() {
+          ms.forEach(function(m) {
+            m.addedNodes.forEach(function(n) { if (n.nodeType === 1) hideDDGAi(n); });
+          });
+        }, 200);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+
+    window.ReactNativeWebView && window.ReactNativeWebView.postMessage(
+      JSON.stringify({ type: 'ai_hide', ok: true })
+    );
+  } catch(e) {
+    window.ReactNativeWebView && window.ReactNativeWebView.postMessage(
+      JSON.stringify({ type: 'ai_hide', ok: false })
+    );
+  }
+})();
+true;
+`;
+
+// ─── Brave Search AI hide script ─────────────────────────────────────────────
+const BRAVE_AI_HIDE_SCRIPT = `
+(function() {
+  'use strict';
+  try {
+    if (!document.getElementById('hwb-brave-ai-hide')) {
+      var s = document.createElement('style');
+      s.id = 'hwb-brave-ai-hide';
+      s.textContent = ${JSON.stringify(BRAVE_AI_SELECTORS + "{ display:none!important; }")};
+      (document.head || document.documentElement).appendChild(s);
+    }
+
+    function hideBraveAi(root) {
+      if (!root || !root.querySelectorAll) return;
+      try {
+        var els = root.querySelectorAll('#summarizer,.answer-summary,[data-type="summarizer"]');
+        for (var i = 0; i < els.length; i++) {
+          els[i].style.setProperty('display', 'none', 'important');
+        }
+      } catch(e) {}
+    }
+
+    hideBraveAi(document.body);
+
+    if (window.MutationObserver && !window.__hwb_brave_obs) {
+      window.__hwb_brave_obs = true;
+      var t;
+      new MutationObserver(function(ms) {
+        clearTimeout(t);
+        t = setTimeout(function() {
+          ms.forEach(function(m) {
+            m.addedNodes.forEach(function(n) { if (n.nodeType === 1) hideBraveAi(n); });
+          });
+        }, 200);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+
+    window.ReactNativeWebView && window.ReactNativeWebView.postMessage(
+      JSON.stringify({ type: 'ai_hide', ok: true })
+    );
+  } catch(e) {
+    window.ReactNativeWebView && window.ReactNativeWebView.postMessage(
+      JSON.stringify({ type: 'ai_hide', ok: false })
+    );
+  }
+})();
+true;
+`;
+
+// ─── Dark mode scripts ────────────────────────────────────────────────────────
+// Uses CSS invert+hue-rotate, re-inverts images/video so they look normal.
+// The style tag persists but SPAs may wipe head; the script checks and re-injects.
+const DARK_MODE_ENTER_SCRIPT = `(function(){
+  try {
+    if (!document.getElementById('hwb-dark-filter')) {
+      var s = document.createElement('style');
+      s.id = 'hwb-dark-filter';
+      s.textContent = 'html{filter:invert(1) hue-rotate(180deg)!important;background:#000!important;}' +
+        'img,video,canvas,picture,svg,iframe,embed{filter:invert(1) hue-rotate(180deg)!important;}' +
+        '[style*="background-image"]{filter:invert(1) hue-rotate(180deg)!important;}';
+      (document.head || document.documentElement).appendChild(s);
+    }
+  } catch(e) {}
+})();true;`;
 
 const DARK_MODE_EXIT_SCRIPT = `(function(){try{var s=document.getElementById('hwb-dark-filter');if(s)s.remove();}catch(e){}})();true;`;
 
+// Re-inject dark mode after SPA navigation (check if style tag got removed)
+const DARK_MODE_RECHECK_SCRIPT = `(function(){
+  try {
+    if (!document.getElementById('hwb-dark-filter')) {
+      var s = document.createElement('style');
+      s.id = 'hwb-dark-filter';
+      s.textContent = 'html{filter:invert(1) hue-rotate(180deg)!important;background:#000!important;}' +
+        'img,video,canvas,picture,svg,iframe,embed{filter:invert(1) hue-rotate(180deg)!important;}' +
+        '[style*="background-image"]{filter:invert(1) hue-rotate(180deg)!important;}';
+      (document.head || document.documentElement).appendChild(s);
+    }
+  } catch(e) {}
+})();true;`;
+
+// ─── Text selection script ────────────────────────────────────────────────────
 const TEXT_SELECTION_SCRIPT = `(function(){
   if(window.__hwb_sel_init)return;
   window.__hwb_sel_init=true;
@@ -152,14 +294,24 @@ const TEXT_SELECTION_SCRIPT = `(function(){
   });
 })();true;`;
 
+// ─── URL classifiers ──────────────────────────────────────────────────────────
 function isGoogleSearch(url: string): boolean {
   return /^https?:\/\/(?:www\.)?google\.[a-z.]+\/search/i.test(url);
+}
+
+function isDDGSearch(url: string): boolean {
+  return /^https?:\/\/(?:noai\.|www\.)?duckduckgo\.com\/\?/i.test(url);
+}
+
+function isBraveSearch(url: string): boolean {
+  return /^https?:\/\/search\.brave\.com\/search/i.test(url);
 }
 
 function isSensitivePage(url: string): boolean {
   return /accounts\.google\.|pay\.google\.|checkout\.|\/login|\/signin|\/password|\/auth/i.test(url);
 }
 
+// ─── BrowserView component ────────────────────────────────────────────────────
 export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => {
   const {
     url,
@@ -198,27 +350,49 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     },
   }));
 
+  function injectPageScripts(curUrl: string) {
+    // Title
+    webViewRef.current?.injectJavaScript(
+      `try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'title',title:document.title||''}))}catch(e){}; true;`
+    );
+
+    // AI hiding — run for the right engine
+    if (!isSensitivePage(curUrl)) {
+      if (isGoogleSearch(curUrl)) {
+        webViewRef.current?.injectJavaScript(GOOGLE_AI_HIDE_SCRIPT);
+      } else if (isDDGSearch(curUrl)) {
+        webViewRef.current?.injectJavaScript(DDG_AI_HIDE_SCRIPT);
+      } else if (isBraveSearch(curUrl)) {
+        webViewRef.current?.injectJavaScript(BRAVE_AI_HIDE_SCRIPT);
+      }
+    }
+
+    // Dark mode — inject or recheck
+    if (forceDarkModeRef.current) {
+      webViewRef.current?.injectJavaScript(DARK_MODE_RECHECK_SCRIPT);
+    }
+
+    // Text selection listener
+    webViewRef.current?.injectJavaScript(TEXT_SELECTION_SCRIPT);
+  }
+
   function handleNavChange(state: WebViewNavigation) {
     currentUrlRef.current = state.url;
     if (state.url) onUrlChange?.(state.url);
     onCanGoBack?.(state.canGoBack);
     onCanGoForward?.(state.canGoForward);
+
+    // Re-inject dark mode immediately on SPA navigation (before full load fires)
+    // This keeps dark mode alive when Google/DDG navigate internally
+    if (forceDarkModeRef.current && state.url) {
+      webViewRef.current?.injectJavaScript(DARK_MODE_RECHECK_SCRIPT);
+    }
   }
 
   function handleLoad() {
     setHasError(false);
     onLoadEnd?.();
-    const curUrl = currentUrlRef.current;
-    webViewRef.current?.injectJavaScript(
-      `try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'title',title:document.title||''}))}catch(e){}; true;`
-    );
-    if (isGoogleSearch(curUrl) && !isSensitivePage(curUrl)) {
-      webViewRef.current?.injectJavaScript(AI_HIDE_SCRIPT);
-    }
-    if (forceDarkModeRef.current) {
-      webViewRef.current?.injectJavaScript(DARK_MODE_ENTER_SCRIPT);
-    }
-    webViewRef.current?.injectJavaScript(TEXT_SELECTION_SCRIPT);
+    injectPageScripts(currentUrlRef.current);
   }
 
   function handleMessage(event: any) {
@@ -238,11 +412,16 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     const reqUrl = req.url ?? "";
     const lower = reqUrl.toLowerCase();
 
+    // Block dangerous schemes
     for (const scheme of BLOCKED_SCHEMES) {
       if (lower.startsWith(scheme)) return false;
     }
 
-    if (isGoogleSearch(reqUrl) && !reqUrl.includes("udm=14")) {
+    // Google Web Mode enforcement:
+    // Only add udm=14 if it's a Google search with NO udm= param at all AND no tbm= param.
+    // This lets the user freely navigate to Images (udm=2), Videos (udm=7), News, etc.
+    // Without this fix, clicking "Images" tab was being intercepted and broken.
+    if (isGoogleSearch(reqUrl) && !reqUrl.includes("udm=") && !reqUrl.includes("tbm=")) {
       const sep = reqUrl.includes("?") ? "&" : "?";
       const corrected = reqUrl + sep + "udm=14";
       onNavigationRequest?.(corrected);
@@ -268,7 +447,7 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     return (
       <View style={styles.error}>
         <View style={styles.errorIcon}>
-          <Feather name="wifi-off" size={36} color="#9aa0a6" />
+          <Feather name="wifi-off" size={36} color="#6B6B80" />
         </View>
         <Text style={styles.errorTitle}>Can't reach this page</Text>
         <Text style={styles.errorMsg} numberOfLines={4}>{errorInfo.description}</Text>
@@ -281,7 +460,7 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
             webViewRef.current?.reload();
           }}
         >
-          <Feather name="refresh-cw" size={13} color="#8ab4f8" />
+          <Feather name="refresh-cw" size={13} color="#7B5CFF" />
           <Text style={styles.retryText}>Try again</Text>
         </Pressable>
       </View>
@@ -316,10 +495,10 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
 
 const styles = StyleSheet.create({
   webview: { flex: 1 },
-  loadingPlaceholder: { flex: 1, backgroundColor: "#1a1a1c" },
+  loadingPlaceholder: { flex: 1, backgroundColor: "#0A0A0F" },
   error: {
     flex: 1,
-    backgroundColor: "#1a1a1c",
+    backgroundColor: "#0A0A0F",
     alignItems: "center",
     justifyContent: "center",
     padding: 32,
@@ -329,23 +508,23 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: "#2c2c2e",
+    backgroundColor: "#14141F",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 8,
   },
-  errorTitle: { color: "#e8eaed", fontSize: 17, fontFamily: "Inter_600SemiBold", textAlign: "center" },
-  errorMsg: { color: "#9aa0a6", fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 19 },
-  errorUrl: { color: "#8ab4f8", fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "center" },
+  errorTitle: { color: "#EEEEFF", fontSize: 17, fontFamily: "Inter_600SemiBold", textAlign: "center" },
+  errorMsg: { color: "#5A5A78", fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 19 },
+  errorUrl: { color: "#7B5CFF", fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "center" },
   retryBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: "#2c2c2e",
+    backgroundColor: "#14141F",
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 20,
     marginTop: 8,
   },
-  retryText: { color: "#8ab4f8", fontSize: 13, fontFamily: "Inter_500Medium" },
+  retryText: { color: "#7B5CFF", fontSize: 13, fontFamily: "Inter_500Medium" },
 });

@@ -79,21 +79,26 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
         </View>
       )}
 
-      {isGoogle && (
-        <View style={styles.featureList}>
-          <FeatureRow icon="check-circle" text="Google Web Mode (udm=14) enforced" color="#81c995" />
-          <FeatureRow icon="check-circle" text="AI Overview hiding injected via JS" color="#81c995" />
-          <FeatureRow icon="check-circle" text="Domain reputation checked before load" color="#81c995" />
-          <FeatureRow icon="zap" text="Try the app on Android for full experience" color="#8ab4f8" />
-        </View>
-      )}
-
-      {!isGoogle && (
-        <View style={styles.featureList}>
-          <FeatureRow icon="check-circle" text="URL will load in native WebView on Android" color="#81c995" />
-          <FeatureRow icon="shield" text="Domain reputation checked before load" color="#8ab4f8" />
-        </View>
-      )}
+      <View style={styles.featureList}>
+        {isGoogle ? (
+          <>
+            <FeatureRow icon="check-circle" text="Google Web Mode (udm=14) enforced — no AI Overview" color="#00D4A0" />
+            <FeatureRow icon="check-circle" text="CSS+JS AI element hiding injected on load" color="#00D4A0" />
+          </>
+        ) : /duckduckgo\.com/i.test(url) ? (
+          <>
+            <FeatureRow icon="check-circle" text="noai.duckduckgo.com — official AI-free subdomain" color="#00D4A0" />
+            <FeatureRow icon="check-circle" text="kae=-1 parameter disables AI answers" color="#00D4A0" />
+          </>
+        ) : /search\.brave\.com/i.test(url) ? (
+          <>
+            <FeatureRow icon="check-circle" text="summary=0 disables Brave AI Summary" color="#00D4A0" />
+            <FeatureRow icon="check-circle" text="JS injected to hide AI answer elements" color="#00D4A0" />
+          </>
+        ) : null}
+        <FeatureRow icon="shield" text="Domain reputation checked before load" color="#7B5CFF" />
+        <FeatureRow icon="zap" text="Run on Android for the full experience" color="#5A5A78" />
+      </View>
     </View>
   );
 });
