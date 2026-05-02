@@ -19,6 +19,7 @@ export type BrowserError = {
 
 type Props = {
   url: string;
+  forceDarkMode?: boolean;
   onUrlChange?: (url: string) => void;
   onTitleChange?: (title: string) => void;
   onLoadStart?: () => void;
@@ -29,29 +30,30 @@ type Props = {
   onNavigationRequest?: (url: string) => void;
   onError?: (err: BrowserError) => void;
   onAiHideResult?: (success: boolean) => void;
+  onTextSelection?: (text: string) => void;
 };
 
 const BLOCKED_SCHEMES = ["javascript:", "data:", "file:", "intent:", "vbscript:", "blob:"];
 
 // Maintainable list of Google AI element selectors — update this as Google changes its markup
 const AI_CSS_SELECTORS = [
-  ".SOVli",                         // AI Overviews main container (2024-25)
-  ".M8OgIe",                        // AI Overviews variant
-  ".zxU76d",                        // "AI Overviews" heading label
-  ".YyVfkd",                        // AI Mode banner
-  ".I6TXqe",                        // AI Mode container
-  ".ULSxyf",                        // Generative AI block
-  ".Wt6efb",                        // AI follow-up section
-  ".sATSHe",                        // AI result snippet
-  ".kHMNrc",                        // AI sidebar
-  ".OJXvsb",                        // AI summary card
-  ".TQc1id",                        // AI carousel
-  ".c2xzTb",                        // AI result block 2025
-  ".pGEuQe",                        // AI mode inline
-  ".LLtSOc",                        // AI generated label
-  "[jsname='rymPhb']",              // AI overview inner
+  ".SOVli",
+  ".M8OgIe",
+  ".zxU76d",
+  ".YyVfkd",
+  ".I6TXqe",
+  ".ULSxyf",
+  ".Wt6efb",
+  ".sATSHe",
+  ".kHMNrc",
+  ".OJXvsb",
+  ".TQc1id",
+  ".c2xzTb",
+  ".pGEuQe",
+  ".LLtSOc",
+  "[jsname='rymPhb']",
   "[data-feature-id='GENERATIVE_AI_OVERVIEW']",
-  "[data-content-feature='1']",     // Various AI blocks
+  "[data-content-feature='1']",
 ].join(",");
 
 const AI_HIDE_SCRIPT = `
@@ -120,6 +122,36 @@ const AI_HIDE_SCRIPT = `
 true;
 `;
 
+const DARK_MODE_ENTER_SCRIPT = `(function(){try{
+  if(document.getElementById('hwb-dark-filter'))return;
+  var s=document.createElement('style');
+  s.id='hwb-dark-filter';
+  s.textContent='html{filter:invert(1) hue-rotate(180deg)!important;}img,video,canvas,picture,svg,iframe{filter:invert(1) hue-rotate(180deg)!important;}';
+  (document.head||document.documentElement).appendChild(s);
+}catch(e){}})();true;`;
+
+const DARK_MODE_EXIT_SCRIPT = `(function(){try{var s=document.getElementById('hwb-dark-filter');if(s)s.remove();}catch(e){}})();true;`;
+
+const TEXT_SELECTION_SCRIPT = `(function(){
+  if(window.__hwb_sel_init)return;
+  window.__hwb_sel_init=true;
+  var t;
+  document.addEventListener('selectionchange',function(){
+    clearTimeout(t);
+    t=setTimeout(function(){
+      try{
+        var sel=window.getSelection();
+        var text=sel?sel.toString().trim():'';
+        if(text.length>0&&text.length<2000){
+          window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'selection',text:text}));
+        } else if(!text||text.length===0){
+          window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'selection',text:''}));
+        }
+      }catch(e){}
+    },450);
+  });
+})();true;`;
+
 function isGoogleSearch(url: string): boolean {
   return /^https?:\/\/(?:www\.)?google\.[a-z.]+\/search/i.test(url);
 }
@@ -131,6 +163,7 @@ function isSensitivePage(url: string): boolean {
 export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => {
   const {
     url,
+    forceDarkMode,
     onUrlChange,
     onLoadStart,
     onLoadEnd,
@@ -141,12 +174,15 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     onError,
     onAiHideResult,
     onTitleChange,
+    onTextSelection,
   } = props;
 
   const webViewRef = useRef<WebView>(null);
   const [hasError, setHasError] = useState(false);
   const [errorInfo, setErrorInfo] = useState<BrowserError | null>(null);
   const currentUrlRef = useRef(url);
+  const forceDarkModeRef = useRef(forceDarkMode);
+  forceDarkModeRef.current = forceDarkMode;
 
   useImperativeHandle(ref, () => ({
     goBack: () => webViewRef.current?.goBack(),
@@ -173,13 +209,16 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     setHasError(false);
     onLoadEnd?.();
     const curUrl = currentUrlRef.current;
-    // Post page title back to React Native
     webViewRef.current?.injectJavaScript(
       `try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'title',title:document.title||''}))}catch(e){}; true;`
     );
     if (isGoogleSearch(curUrl) && !isSensitivePage(curUrl)) {
       webViewRef.current?.injectJavaScript(AI_HIDE_SCRIPT);
     }
+    if (forceDarkModeRef.current) {
+      webViewRef.current?.injectJavaScript(DARK_MODE_ENTER_SCRIPT);
+    }
+    webViewRef.current?.injectJavaScript(TEXT_SELECTION_SCRIPT);
   }
 
   function handleMessage(event: any) {
@@ -189,6 +228,8 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
         onAiHideResult?.(Boolean(data.ok));
       } else if (data.type === "title" && data.title) {
         onTitleChange?.(String(data.title));
+      } else if (data.type === "selection") {
+        onTextSelection?.(String(data.text ?? ""));
       }
     } catch {}
   }

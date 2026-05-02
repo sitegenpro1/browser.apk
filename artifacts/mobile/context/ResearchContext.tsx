@@ -37,6 +37,7 @@ type ResearchContextValue = {
   addSource: (data: Omit<ResearchSource, "id" | "createdAt">) => void;
   removeSource: (id: string) => void;
   updateSource: (id: string, updates: Partial<ResearchSource>) => void;
+  importSources: (data: ResearchSource[]) => void;
 };
 
 const ResearchContext = createContext<ResearchContextValue | null>(null);
@@ -82,8 +83,14 @@ export function ResearchProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const importSources = useCallback((data: ResearchSource[]) => {
+    if (!Array.isArray(data)) return;
+    setSources(data);
+    safeSet(KEY, data);
+  }, []);
+
   return (
-    <ResearchContext.Provider value={{ sources, addSource, removeSource, updateSource }}>
+    <ResearchContext.Provider value={{ sources, addSource, removeSource, updateSource, importSources }}>
       {children}
     </ResearchContext.Provider>
   );

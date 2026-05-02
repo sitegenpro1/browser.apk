@@ -19,6 +19,7 @@ type HistoryContextValue = {
   removeHistoryEntry: (id: string) => void;
   isPrivateMode: boolean;
   togglePrivateMode: () => void;
+  importHistory: (data: HistoryEntry[]) => void;
 };
 
 const HistoryContext = createContext<HistoryContextValue | null>(null);
@@ -84,9 +85,15 @@ export function HistoryProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const importHistory = useCallback((data: HistoryEntry[]) => {
+    if (!Array.isArray(data)) return;
+    setHistory(data);
+    safeSet(KEY, data);
+  }, []);
+
   return (
     <HistoryContext.Provider
-      value={{ history, addHistoryEntry, clearHistory, removeHistoryEntry, isPrivateMode, togglePrivateMode }}
+      value={{ history, addHistoryEntry, clearHistory, removeHistoryEntry, isPrivateMode, togglePrivateMode, importHistory }}
     >
       {children}
     </HistoryContext.Provider>

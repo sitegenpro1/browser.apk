@@ -162,6 +162,7 @@ function ActionsSheet({
   currentDomain,
   isBookmarked,
   isReaderMode,
+  isDarkMode,
   isTrusted,
   colors,
   insets,
@@ -169,6 +170,7 @@ function ActionsSheet({
   onBookmark,
   onFind,
   onReaderMode,
+  onDarkMode,
   onNewTab,
   onCopyUrl,
   onShare,
@@ -183,6 +185,7 @@ function ActionsSheet({
   currentDomain: string;
   isBookmarked: boolean;
   isReaderMode: boolean;
+  isDarkMode: boolean;
   isTrusted: boolean;
   colors: ColorsType;
   insets: { bottom: number };
@@ -190,6 +193,7 @@ function ActionsSheet({
   onBookmark: () => void;
   onFind: () => void;
   onReaderMode: () => void;
+  onDarkMode: () => void;
   onNewTab: () => void;
   onCopyUrl: () => void;
   onShare: () => void;
@@ -213,6 +217,12 @@ function ActionsSheet({
         label: isReaderMode ? "Exit Reader Mode" : "Reader Mode",
         color: isReaderMode ? colors.primary : colors.foreground,
         onPress: onReaderMode,
+      },
+      {
+        icon: "moon",
+        label: isDarkMode ? "Exit Force Dark Mode" : "Force Dark Mode",
+        color: isDarkMode ? "#c58af9" : colors.foreground,
+        onPress: onDarkMode,
       },
     ],
     [
@@ -557,7 +567,12 @@ export default function BrowserScreen() {
   const [findQuery, setFindQuery] = useState("");
   const [findFound, setFindFound] = useState<boolean | null>(null);
   const [isReaderMode, setIsReaderMode] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(false);
   const [showSheet, setShowSheet] = useState(false);
+
+  // ─ text selection state ─
+  const [selectedText, setSelectedText] = useState("");
+  const [showSelectionSheet, setShowSelectionSheet] = useState(false);
 
   // ─ domain safety state ─
   const [warningDismissed, setWarningDismissed] = useState(false);
@@ -601,6 +616,9 @@ export default function BrowserScreen() {
       setForceLoad(false);
       setShowFindBar(false);
       setIsReaderMode(false);
+      setIsDarkMode(false);
+      setShowSelectionSheet(false);
+      setSelectedText("");
       setCanGoBack(false);
       setCanGoForward(false);
       if (url) setLoadKey((k) => k + 1);
@@ -682,6 +700,30 @@ export default function BrowserScreen() {
       if (msg.type === "find") setFindFound(Boolean(msg.found));
       else if (msg.type === "reader") setIsReaderMode(Boolean(msg.on));
     } catch {}
+  }
+
+  function handleTextSelection(text: string) {
+    if (text && text.length > 0) {
+      setSelectedText(text);
+      setShowSelectionSheet(true);
+    } else {
+      setShowSelectionSheet(false);
+      setSelectedText("");
+    }
+  }
+
+  function toggleDarkMode() {
+    const next = !isDarkMode;
+    setIsDarkMode(next);
+    setShowSheet(false);
+    if (browserRef.current) {
+      browserRef.current.injectScript(
+        next
+          ? `(function(){try{if(document.getElementById('hwb-dark-filter'))return;var s=document.createElement('style');s.id='hwb-dark-filter';s.textContent='html{filter:invert(1) hue-rotate(180deg)!important;}img,video,canvas,picture,svg,iframe{filter:invert(1) hue-rotate(180deg)!important;}';(document.head||document.documentElement).appendChild(s);}catch(e){}})();true;`
+          : `(function(){try{var s=document.getElementById('hwb-dark-filter');if(s)s.remove();}catch(e){}})();true;`
+      );
+    }
+    Haptics.selectionAsync();
   }
 
   function doFind(query: string, forward: boolean) {
@@ -1046,6 +1088,7 @@ export default function BrowserScreen() {
             key={`${activeTab.id}-${loadKey}`}
             ref={browserRef}
             url={activeUrl}
+            forceDarkMode={isDarkMode}
             onUrlChange={handleUrlChange}
             onTitleChange={handleTitleChange}
             onLoadStart={() => { setIsLoading(true); setProgress(0.08); }}
@@ -1055,6 +1098,7 @@ export default function BrowserScreen() {
             onCanGoForward={setCanGoForward}
             onNavigationRequest={handleNavigationRequest}
             onAiHideResult={handleAiHideResult}
+            onTextSelection={handleTextSelection}
           />
         </View>
       )}
@@ -1099,6 +1143,7 @@ export default function BrowserScreen() {
         currentDomain={currentDomain}
         isBookmarked={bookmarkedUrl}
         isReaderMode={isReaderMode}
+        isDarkMode={isDarkMode}
         isTrusted={isTrusted}
         colors={colors}
         insets={insets}
@@ -1106,6 +1151,7 @@ export default function BrowserScreen() {
         onBookmark={() => { setShowSheet(false); toggleBookmark(); }}
         onFind={handleOpenFind}
         onReaderMode={() => { setShowSheet(false); toggleReaderMode(); }}
+        onDarkMode={toggleDarkMode}
         onNewTab={() => { setShowSheet(false); createTab(); }}
         onCopyUrl={handleCopyUrl}
         onShare={handleShareUrl}
@@ -1115,9 +1161,124 @@ export default function BrowserScreen() {
         onReport={handleReport}
         onResearch={handleAddToResearch}
       />
+
+      {/* ── Text selection sheet ── */}
+      {showSelectionSheet && selectedText.length > 0 && (
+        <SelectionSheet
+          text={selectedText}
+          colors={colors}
+          insets={insets}
+          onClose={() => { setShowSelectionSheet(false); setSelectedText(""); }}
+          onSearch={() => {
+            setShowSelectionSheet(false);
+            navigate(selectedText);
+          }}
+          onTranslate={() => {
+            setShowSelectionSheet(false);
+            navigate(`https://translate.google.com/?sl=auto&tl=en&text=${encodeURIComponent(selectedText)}&op=translate`);
+          }}
+          onAddToResearch={() => {
+            setShowSelectionSheet(false);
+            addSource({
+              url: activeUrl,
+              title: activeTab.title || getDisplayUrl(activeUrl),
+              domain: currentDomain,
+              note: selectedText.slice(0, 500),
+              tag: "useful",
+            });
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          }}
+          onCopy={() => {
+            Clipboard.setStringAsync(selectedText).catch(() => {});
+            setShowSelectionSheet(false);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          }}
+        />
+      )}
     </View>
   );
 }
+
+// ─── Text Selection Sheet ─────────────────────────────────────────────────────
+
+function SelectionSheet({
+  text,
+  colors,
+  insets,
+  onClose,
+  onSearch,
+  onTranslate,
+  onAddToResearch,
+  onCopy,
+}: {
+  text: string;
+  colors: ColorsType;
+  insets: { bottom: number };
+  onClose: () => void;
+  onSearch: () => void;
+  onTranslate: () => void;
+  onAddToResearch: () => void;
+  onCopy: () => void;
+}) {
+  const preview = text.length > 80 ? text.slice(0, 80) + "…" : text;
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={selStyles.overlay} onPress={onClose}>
+        <Pressable
+          style={[selStyles.sheet, { backgroundColor: colors.card, paddingBottom: insets.bottom + 8 }]}
+          onPress={() => {}}
+        >
+          <View style={[selStyles.handle, { backgroundColor: colors.border }]} />
+          <View style={[selStyles.previewRow, { borderBottomColor: colors.border }]}>
+            <Feather name="type" size={12} color={colors.mutedForeground} />
+            <Text style={[selStyles.previewText, { color: colors.mutedForeground }]} numberOfLines={2}>
+              {preview}
+            </Text>
+          </View>
+          <View style={selStyles.actions}>
+            <SelectionAction icon="search" label="Search" color={colors.primary} onPress={onSearch} />
+            <SelectionAction icon="globe" label="Translate" color={colors.clean} onPress={onTranslate} />
+            <SelectionAction icon="folder-plus" label="Research" color={colors.watch} onPress={onAddToResearch} />
+            <SelectionAction icon="copy" label="Copy" color={colors.foreground} onPress={onCopy} />
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function SelectionAction({ icon, label, color, onPress }: { icon: any; label: string; color: string; onPress: () => void }) {
+  return (
+    <Pressable
+      style={({ pressed }) => [selStyles.action, { opacity: pressed ? 0.6 : 1 }]}
+      onPress={onPress}
+    >
+      <View style={[selStyles.actionIcon, { backgroundColor: color + "18" }]}>
+        <Feather name={icon} size={18} color={color} />
+      </View>
+      <Text style={[selStyles.actionLabel, { color }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const selStyles = StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
+  sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: 8 },
+  handle: { width: 36, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 10 },
+  previewRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  previewText: { fontSize: 13, fontFamily: "Inter_400Regular", flex: 1, lineHeight: 18, fontStyle: "italic" },
+  actions: { flexDirection: "row", paddingHorizontal: 12, paddingVertical: 14, gap: 8 },
+  action: { flex: 1, alignItems: "center", gap: 7 },
+  actionIcon: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  actionLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+});
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 

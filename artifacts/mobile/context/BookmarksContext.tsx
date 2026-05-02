@@ -19,6 +19,7 @@ type BookmarksContextValue = {
   removeBookmarkByUrl: (url: string) => void;
   isBookmarked: (url: string) => boolean;
   getBookmarkByUrl: (url: string) => Bookmark | undefined;
+  importBookmarks: (data: Bookmark[]) => void;
 };
 
 const BookmarksContext = createContext<BookmarksContextValue | null>(null);
@@ -78,9 +79,15 @@ export function BookmarksProvider({ children }: { children: React.ReactNode }) {
     [bookmarks]
   );
 
+  const importBookmarks = useCallback((data: Bookmark[]) => {
+    if (!Array.isArray(data)) return;
+    setBookmarks(data);
+    safeSet(KEY, data);
+  }, []);
+
   return (
     <BookmarksContext.Provider
-      value={{ bookmarks, addBookmark, removeBookmark, removeBookmarkByUrl, isBookmarked, getBookmarkByUrl }}
+      value={{ bookmarks, addBookmark, removeBookmark, removeBookmarkByUrl, isBookmarked, getBookmarkByUrl, importBookmarks }}
     >
       {children}
     </BookmarksContext.Provider>

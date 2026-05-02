@@ -12,6 +12,7 @@ import { useColors } from "@/hooks/useColors";
 
 const MENU: Array<{ label: string; desc: string; icon: any; href: string }> = [
   { label: "Settings", desc: "Engine, strict mode, theme", icon: "settings", href: "/settings" },
+  { label: "Export / Import Data", desc: "Backup or restore all your data", icon: "download", href: "/data-export" },
   { label: "Demo", desc: "See the full product story", icon: "play-circle", href: "/demo" },
   { label: "Waitlist & Pricing", desc: "Join for early access", icon: "star", href: "/waitlist" },
   { label: "About & Manifesto", desc: "Why the human web matters", icon: "info", href: "/about" },

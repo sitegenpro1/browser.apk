@@ -18,6 +18,7 @@ export type BrowserError = {
 
 type Props = {
   url: string;
+  forceDarkMode?: boolean;
   onUrlChange?: (url: string) => void;
   onTitleChange?: (title: string) => void;
   onLoadStart?: () => void;
@@ -28,12 +29,13 @@ type Props = {
   onNavigationRequest?: (url: string) => void;
   onError?: (err: BrowserError) => void;
   onAiHideResult?: (success: boolean) => void;
+  onTextSelection?: (text: string) => void;
 };
 
 // Web platform stub — real browsing runs on Android via react-native-webview.
 // This view shows what would be loaded on the device.
 export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => {
-  const { url, onLoadStart, onLoadEnd } = props;
+  const { url, forceDarkMode, onLoadStart, onLoadEnd } = props;
 
   useImperativeHandle(ref, () => ({
     goBack: () => {},
@@ -69,6 +71,13 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
         <Feather name="globe" size={11} color="#9aa0a6" />
         <Text style={styles.urlText} numberOfLines={2}>{url}</Text>
       </View>
+
+      {forceDarkMode && (
+        <View style={styles.featureBadge}>
+          <Feather name="moon" size={11} color="#c58af9" />
+          <Text style={[styles.featureBadgeText, { color: "#c58af9" }]}>Force Dark Mode active</Text>
+        </View>
+      )}
 
       {isGoogle && (
         <View style={styles.featureList}>
@@ -146,6 +155,16 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     flex: 1,
   },
+  featureBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#c58af9" + "18",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+  },
+  featureBadgeText: { fontSize: 12, fontFamily: "Inter_500Medium" },
   featureList: { gap: 8, alignSelf: "stretch", marginTop: 4 },
   featureRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   featureText: { fontSize: 12, fontFamily: "Inter_400Regular", flex: 1 },
