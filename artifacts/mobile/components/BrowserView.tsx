@@ -7,6 +7,7 @@ export type BrowserViewHandle = {
   goForward: () => void;
   reload: () => void;
   stopLoading: () => void;
+  injectScript: (script: string) => void;
 };
 
 export type BrowserError = {
@@ -18,6 +19,7 @@ export type BrowserError = {
 type Props = {
   url: string;
   onUrlChange?: (url: string) => void;
+  onTitleChange?: (title: string) => void;
   onLoadStart?: () => void;
   onLoadEnd?: () => void;
   onLoadProgress?: (progress: number) => void;
@@ -38,6 +40,7 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     goForward: () => {},
     reload: () => {},
     stopLoading: () => {},
+    injectScript: (_script: string) => {},
   }));
 
   useEffect(() => {

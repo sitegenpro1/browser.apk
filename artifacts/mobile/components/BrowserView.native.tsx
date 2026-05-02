@@ -8,6 +8,7 @@ export type BrowserViewHandle = {
   goForward: () => void;
   reload: () => void;
   stopLoading: () => void;
+  injectScript: (script: string) => void;
 };
 
 export type BrowserError = {
@@ -19,6 +20,7 @@ export type BrowserError = {
 type Props = {
   url: string;
   onUrlChange?: (url: string) => void;
+  onTitleChange?: (title: string) => void;
   onLoadStart?: () => void;
   onLoadEnd?: () => void;
   onLoadProgress?: (progress: number) => void;
@@ -138,6 +140,7 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     onNavigationRequest,
     onError,
     onAiHideResult,
+    onTitleChange,
   } = props;
 
   const webViewRef = useRef<WebView>(null);
@@ -154,6 +157,9 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
       webViewRef.current?.reload();
     },
     stopLoading: () => webViewRef.current?.stopLoading(),
+    injectScript: (script: string) => {
+      try { webViewRef.current?.injectJavaScript(script); } catch {}
+    },
   }));
 
   function handleNavChange(state: WebViewNavigation) {
@@ -167,6 +173,10 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     setHasError(false);
     onLoadEnd?.();
     const curUrl = currentUrlRef.current;
+    // Post page title back to React Native
+    webViewRef.current?.injectJavaScript(
+      `try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'title',title:document.title||''}))}catch(e){}; true;`
+    );
     if (isGoogleSearch(curUrl) && !isSensitivePage(curUrl)) {
       webViewRef.current?.injectJavaScript(AI_HIDE_SCRIPT);
     }
@@ -177,6 +187,8 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
       const data = JSON.parse(event.nativeEvent.data);
       if (data.type === "ai_hide") {
         onAiHideResult?.(Boolean(data.ok));
+      } else if (data.type === "title" && data.title) {
+        onTitleChange?.(String(data.title));
       }
     } catch {}
   }

@@ -84,6 +84,8 @@ type AppContextValue = {
   importData: (json: string) => boolean;
   resetData: () => Promise<void>;
   totalWarnedDomains: number;
+  aiHiddenCount: number;
+  incrementAiHiddenCount: () => void;
 };
 
 export const AppContext = createContext<AppContextValue | null>(null);
@@ -96,17 +98,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [trustedDomains, setTrustedDomains] = useState<string[]>([]);
   const [waitlistEmails, setWaitlistEmails] = useState<string[]>([]);
   const [reporterId, setReporterId] = useState<string>("");
+  const [aiHiddenCount, setAiHiddenCount] = useState(0);
 
   useEffect(() => {
     async function load() {
       try {
-        const [s, r, bd, td, wl, rid] = await Promise.all([
+        const [s, r, bd, td, wl, rid, aic] = await Promise.all([
           safeGet<UserSettings>(KEYS.settings, DEFAULT_SETTINGS),
           safeGet<Report[]>(KEYS.reports, []),
           safeGet<string[]>(KEYS.blockedDomains, []),
           safeGet<string[]>(KEYS.trustedDomains, []),
           safeGet<string[]>(KEYS.waitlist, []),
           safeGet<string>(KEYS.reporterId, ""),
+          safeGet<number>("hwb_ai_hidden_count_v1", 0),
         ]);
 
         setSettings({ ...DEFAULT_SETTINGS, ...s });
@@ -114,6 +118,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setBlockedDomains(Array.isArray(bd) ? bd : []);
         setTrustedDomains(Array.isArray(td) ? td : []);
         setWaitlistEmails(Array.isArray(wl) ? wl : []);
+
+        setAiHiddenCount(typeof aic === "number" ? aic : 0);
 
         if (rid) {
           setReporterId(rid);
@@ -128,6 +134,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     }
     load();
+  }, []);
+
+  const incrementAiHiddenCount = useCallback(() => {
+    setAiHiddenCount((prev) => {
+      const next = prev + 1;
+      safeSet("hwb_ai_hidden_count_v1", next);
+      return next;
+    });
   }, []);
 
   const updateSettings = useCallback(async (partial: Partial<UserSettings>) => {
@@ -349,6 +363,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     importData,
     resetData,
     totalWarnedDomains,
+    aiHiddenCount,
+    incrementAiHiddenCount,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
