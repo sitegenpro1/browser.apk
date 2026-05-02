@@ -43,6 +43,15 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {
+        "origin": "https://replit.com/"
+      },
+      "eas": {
+        "projectId": "6385b510-7894-4821-a38e-21a352e2ab8a"
+      }
+    },
+    "owner": "sitegen1"
   }
 }
