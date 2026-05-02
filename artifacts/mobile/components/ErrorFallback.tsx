@@ -1,5 +1,4 @@
 import { Feather } from "@expo/vector-icons";
-import { reloadAppAsync } from "expo";
 import React, { useState } from "react";
 import {
   Modal,
@@ -27,9 +26,13 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
 
   const handleRestart = async () => {
     try {
-      await reloadAppAsync();
-    } catch (restartError) {
-      console.error("Failed to restart app:", restartError);
+      if (Platform.OS === "web") {
+        // @ts-ignore
+        window.location.reload();
+      } else {
+        resetError();
+      }
+    } catch {
       resetError();
     }
   };

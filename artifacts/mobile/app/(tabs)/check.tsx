@@ -1,3 +1,4 @@
+import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
@@ -23,286 +24,210 @@ export default function CheckScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { getDomainReputation, blockedDomains, trustedDomains, addBlockedDomain, addTrustedDomain, removeBlockedDomain, removeTrustedDomain } = useApp();
   const params = useLocalSearchParams<{ domain?: string }>();
+  const {
+    getDomainReputation,
+    blockedDomains,
+    trustedDomains,
+    addBlockedDomain,
+    addTrustedDomain,
+    removeBlockedDomain,
+    removeTrustedDomain,
+  } = useApp();
 
   const [input, setInput] = useState(params.domain ?? "");
   const [reputation, setReputation] = useState<DomainReputation | null>(null);
   const [error, setError] = useState("");
   const [checked, setChecked] = useState(false);
 
+  const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const bottomPad = Platform.OS === "web" ? 34 : 0;
+
   useEffect(() => {
     if (params.domain) {
-      const d = normalizeDomain(params.domain);
-      if (d) {
-        setInput(params.domain);
-        checkDomain(params.domain);
-      }
+      setInput(params.domain);
+      runCheck(params.domain);
     }
   }, [params.domain]);
 
-  function checkDomain(val?: string) {
+  function runCheck(val?: string) {
     const target = (val ?? input).trim();
-    if (!target) {
-      setError("Please enter a domain or URL.");
-      return;
-    }
-    const normalized = normalizeDomain(target);
-    if (!normalized) {
-      setError("Could not recognize that as a valid domain or URL.");
-      return;
-    }
+    if (!target) { setError("Enter a domain or URL."); return; }
+    const d = normalizeDomain(target);
+    if (!d) { setError("Could not recognize a valid domain."); return; }
     setError("");
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const rep = getDomainReputation(normalized);
-    setReputation(rep);
+    setReputation(getDomainReputation(d));
     setChecked(true);
   }
 
-  const normalizedInput = reputation?.domain ?? "";
-  const isBlocked = blockedDomains.includes(normalizedInput);
-  const isTrusted = trustedDomains.includes(normalizedInput);
-
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-  const bottomPad = Platform.OS === "web" ? 34 : 0;
+  const domain = reputation?.domain ?? "";
+  const isBlocked = blockedDomains.includes(domain);
+  const isTrusted = trustedDomains.includes(domain);
 
   return (
     <KeyboardAvoidingView
       style={[styles.flex, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
         style={styles.flex}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: topPad + 16, paddingBottom: bottomPad + 100 },
+          { paddingTop: topPad + 12, paddingBottom: bottomPad + 100 },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <Text style={[styles.title, { color: colors.foreground }]}>Check Domain</Text>
-        <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-          See community-reported risk for any website.
-        </Text>
+        <Text style={[styles.pageTitle, { color: colors.foreground }]}>Domain Reputation</Text>
 
-        <View style={styles.inputRow}>
-          <View
-            style={[
-              styles.inputWrap,
-              { backgroundColor: colors.card, borderColor: error ? colors.blockStrict : colors.border },
-              { flex: 1 },
-            ]}
-          >
-            <TextInput
-              style={[styles.input, { color: colors.foreground }]}
-              placeholder="example.com or https://..."
-              placeholderTextColor={colors.mutedForeground}
-              value={input}
-              onChangeText={(t) => { setInput(t); setError(""); setChecked(false); setReputation(null); }}
-              onSubmitEditing={() => checkDomain()}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-              maxLength={300}
-            />
-          </View>
+        <View style={[styles.searchRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Feather name="search" size={14} color={colors.mutedForeground} />
+          <TextInput
+            style={[styles.searchInput, { color: colors.foreground }]}
+            placeholder="example.com or https://..."
+            placeholderTextColor={colors.mutedForeground}
+            value={input}
+            onChangeText={(t) => { setInput(t); setError(""); setChecked(false); setReputation(null); }}
+            onSubmitEditing={() => runCheck()}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            maxLength={300}
+          />
           <Pressable
-            style={({ pressed }) => [
-              styles.checkBtn,
-              { backgroundColor: colors.primary, opacity: pressed ? 0.85 : 1 },
-            ]}
-            onPress={() => checkDomain()}
+            onPress={() => runCheck()}
+            style={({ pressed }) => [styles.searchGo, { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1 }]}
           >
-            <Text style={[styles.checkBtnText, { color: colors.primaryForeground }]}>Check</Text>
+            <Feather name="arrow-right" size={15} color={colors.primaryForeground} />
           </Pressable>
         </View>
 
         {!!error && (
-          <Text style={[styles.errorText, { color: colors.blockStrict }]}>{error}</Text>
+          <View style={[styles.errorRow, { backgroundColor: colors.blockStrict + "18" }]}>
+            <Feather name="alert-circle" size={13} color={colors.blockStrict} />
+            <Text style={[styles.errorText, { color: colors.blockStrict }]}>{error}</Text>
+          </View>
         )}
 
         {reputation && checked && (
-          <View style={styles.resultsSection}>
-            <ReputationCard
-              reputation={reputation}
-              isTrusted={isTrusted}
-              isBlocked={isBlocked && !isTrusted}
-            />
+          <>
+            <ReputationCard reputation={reputation} isTrusted={isTrusted} isBlocked={isBlocked && !isTrusted} />
 
-            <View style={styles.actions}>
-              <ActionButton
+            <View style={styles.actionGroup}>
+              <ActionRow
                 label="Report this domain"
-                color={colors.warn}
-                bg={colors.warn + "18"}
-                border={colors.warn + "44"}
-                onPress={() =>
-                  router.push({
-                    pathname: "/(tabs)/report",
-                    params: { inputUrl: normalizedInput },
-                  })
-                }
+                icon="flag"
+                iconColor={colors.warn}
+                colors={colors}
+                onPress={() => router.push({ pathname: "/(tabs)/report", params: { inputUrl: domain } })}
               />
+              <Separator colors={colors} />
               {isBlocked ? (
-                <ActionButton
+                <ActionRow
                   label="Remove from blocklist"
-                  color={colors.blockStrict}
-                  bg={colors.blockStrict + "18"}
-                  border={colors.blockStrict + "44"}
-                  onPress={() => {
-                    removeBlockedDomain(normalizedInput);
-                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                  }}
+                  icon="slash"
+                  iconColor={colors.blockStrict}
+                  colors={colors}
+                  onPress={() => { removeBlockedDomain(domain); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }}
                 />
               ) : (
-                <ActionButton
+                <ActionRow
                   label="Add to blocklist"
-                  color={colors.blockStrict}
-                  bg={colors.blockStrict + "18"}
-                  border={colors.blockStrict + "44"}
-                  onPress={() => {
-                    addBlockedDomain(normalizedInput);
-                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                  }}
+                  icon="slash"
+                  iconColor={colors.blockStrict}
+                  colors={colors}
+                  onPress={() => { addBlockedDomain(domain); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }}
                 />
               )}
+              <Separator colors={colors} />
               {isTrusted ? (
-                <ActionButton
+                <ActionRow
                   label="Remove from trustlist"
-                  color={colors.clean}
-                  bg={colors.clean + "18"}
-                  border={colors.clean + "44"}
-                  onPress={() => {
-                    removeTrustedDomain(normalizedInput);
-                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                  }}
+                  icon="check-circle"
+                  iconColor={colors.clean}
+                  colors={colors}
+                  onPress={() => { removeTrustedDomain(domain); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }}
                 />
               ) : (
-                <ActionButton
+                <ActionRow
                   label="Add to trustlist"
-                  color={colors.clean}
-                  bg={colors.clean + "18"}
-                  border={colors.clean + "44"}
-                  onPress={() => {
-                    addTrustedDomain(normalizedInput);
-                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                  }}
+                  icon="check-circle"
+                  iconColor={colors.clean}
+                  colors={colors}
+                  onPress={() => { addTrustedDomain(domain); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }}
                 />
               )}
             </View>
-          </View>
-        )}
-
-        {checked && reputation && reputation.totalReports === 0 && !reputation.tier && (
-          <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-              No reports found for this domain.
-            </Text>
-          </View>
+          </>
         )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-function ActionButton({
-  label,
-  color,
-  bg,
-  border,
-  onPress,
-}: {
-  label: string;
-  color: string;
-  bg: string;
-  border: string;
-  onPress: () => void;
-}) {
+type C = ReturnType<typeof import("@/hooks/useColors").useColors>;
+
+function ActionRow({ label, icon, iconColor, colors, onPress }: { label: string; icon: any; iconColor: string; colors: C; onPress: () => void }) {
   return (
     <Pressable
-      style={({ pressed }) => [
-        styles.actionBtn,
-        { backgroundColor: bg, borderColor: border, opacity: pressed ? 0.75 : 1 },
-      ]}
+      style={({ pressed }) => [styles.actionRow, { backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 }]}
       onPress={onPress}
     >
-      <Text style={[styles.actionBtnText, { color }]}>{label}</Text>
+      <Feather name={icon} size={16} color={iconColor} />
+      <Text style={[styles.actionLabel, { color: colors.foreground }]}>{label}</Text>
+      <Feather name="chevron-right" size={15} color={colors.mutedForeground} />
     </Pressable>
   );
 }
 
+function Separator({ colors }: { colors: C }) {
+  return <View style={[styles.sep, { backgroundColor: colors.border }]} />;
+}
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: {
-    paddingHorizontal: 20,
-    gap: 16,
-  },
-  title: {
-    fontSize: 26,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: -0.5,
-  },
-  subtitle: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    marginTop: -6,
-  },
-  inputRow: {
+  content: { paddingHorizontal: 16, gap: 12 },
+  pageTitle: { fontSize: 22, fontFamily: "Inter_700Bold", letterSpacing: -0.3 },
+  searchRow: {
     flexDirection: "row",
-    gap: 10,
     alignItems: "center",
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    gap: 8,
+    height: 48,
   },
-  inputWrap: {
-    borderRadius: 12,
-    borderWidth: 1.5,
-    paddingHorizontal: 14,
-    paddingVertical: 2,
-  },
-  input: {
-    fontSize: 15,
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
     fontFamily: "Inter_400Regular",
     height: 48,
   },
-  checkBtn: {
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 18,
+  searchGo: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
   },
-  checkBtnText: {
-    fontSize: 15,
-    fontFamily: "Inter_600SemiBold",
-  },
-  errorText: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    marginTop: -6,
-  },
-  resultsSection: {
-    gap: 14,
-  },
-  actions: {
+  errorRow: {
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  actionBtn: {
-    borderRadius: 12,
-    borderWidth: 1,
+  errorText: { fontSize: 13, fontFamily: "Inter_400Regular" },
+  actionGroup: { borderRadius: 10, overflow: "hidden" },
+  actionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
     paddingVertical: 13,
-    alignItems: "center",
+    gap: 12,
   },
-  actionBtnText: {
-    fontSize: 14,
-    fontFamily: "Inter_600SemiBold",
-  },
-  emptyCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 20,
-    alignItems: "center",
-  },
-  emptyText: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    textAlign: "center",
-  },
+  actionLabel: { flex: 1, fontSize: 14, fontFamily: "Inter_500Medium" },
+  sep: { height: 1, marginLeft: 44 },
 });

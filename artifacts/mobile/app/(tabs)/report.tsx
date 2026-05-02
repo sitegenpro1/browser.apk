@@ -1,3 +1,4 @@
+import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
@@ -37,26 +38,12 @@ export default function ReportScreen() {
 
   async function handleSubmit() {
     const trimmed = inputUrl.trim();
-    if (!trimmed) {
-      setError("Please enter a URL or domain.");
-      return;
-    }
+    if (!trimmed) { setError("Enter a URL or domain."); return; }
     setError("");
     setIsSubmitting(true);
-
-    const result = await addReport({
-      inputUrl: trimmed,
-      category,
-      note: note.trim() || undefined,
-    });
-
+    const result = await addReport({ inputUrl: trimmed, category, note: note.trim() || undefined });
     setIsSubmitting(false);
-
-    if (!result.success) {
-      setError(result.error ?? "Could not submit report.");
-      return;
-    }
-
+    if (!result.success) { setError(result.error ?? "Could not submit."); return; }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setSuccess(true);
     setInputUrl("");
@@ -67,41 +54,35 @@ export default function ReportScreen() {
   return (
     <KeyboardAvoidingView
       style={[styles.flex, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
         style={styles.flex}
         contentContainerStyle={[
           styles.content,
-          { paddingTop: topPad + 16, paddingBottom: bottomPad + 100 },
+          { paddingTop: topPad + 12, paddingBottom: bottomPad + 100 },
         ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <Text style={[styles.title, { color: colors.foreground }]}>Report Domain</Text>
-        <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>
-          Help the community identify low-quality or suspicious websites.
-        </Text>
+        <Text style={[styles.pageTitle, { color: colors.foreground }]}>Report Domain</Text>
 
         {success && (
-          <View style={[styles.successBanner, { backgroundColor: colors.clean + "22", borderColor: colors.clean + "44" }]}>
+          <View style={[styles.successRow, { backgroundColor: colors.clean + "20" }]}>
+            <Feather name="check-circle" size={14} color={colors.clean} />
             <Text style={[styles.successText, { color: colors.clean }]}>
-              Report submitted. Thank you for contributing to the human web.
+              Report submitted. Thank you for contributing.
             </Text>
           </View>
         )}
 
-        <View style={styles.fieldGroup}>
+        <View style={styles.section}>
           <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>URL or domain</Text>
-          <View
-            style={[
-              styles.inputWrap,
-              { backgroundColor: colors.card, borderColor: error && !inputUrl.trim() ? colors.blockStrict : colors.border },
-            ]}
-          >
+          <View style={[styles.inputBox, { backgroundColor: colors.card, borderColor: error && !inputUrl.trim() ? colors.blockStrict : colors.border }]}>
+            <Feather name="globe" size={14} color={colors.mutedForeground} />
             <TextInput
-              style={[styles.input, { color: colors.foreground }]}
-              placeholder="https://example.com or example.com"
+              style={[styles.textInput, { color: colors.foreground }]}
+              placeholder="https://example.com"
               placeholderTextColor={colors.mutedForeground}
               value={inputUrl}
               onChangeText={(t) => { setInputUrl(t); setError(""); setSuccess(false); }}
@@ -112,47 +93,34 @@ export default function ReportScreen() {
           </View>
         </View>
 
-        <View style={styles.fieldGroup}>
+        <View style={styles.section}>
           <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Category</Text>
-          <View style={styles.categories}>
-            {CATEGORIES.map((cat) => (
-              <Pressable
-                key={cat}
-                style={({ pressed }) => [
-                  styles.catChip,
-                  {
-                    backgroundColor: category === cat ? colors.primary : colors.card,
-                    borderColor: category === cat ? colors.primary : colors.border,
-                    opacity: pressed ? 0.8 : 1,
-                  },
-                ]}
-                onPress={() => { setCategory(cat); Haptics.selectionAsync(); }}
-              >
-                <Text
-                  style={[
-                    styles.catChipText,
-                    { color: category === cat ? colors.primaryForeground : colors.mutedForeground },
-                  ]}
+          <View style={[styles.catGroup, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            {CATEGORIES.map((cat, i) => (
+              <React.Fragment key={cat}>
+                <Pressable
+                  style={({ pressed }) => [styles.catRow, { opacity: pressed ? 0.7 : 1 }]}
+                  onPress={() => { setCategory(cat); Haptics.selectionAsync(); }}
                 >
-                  {CATEGORY_LABELS[cat]}
-                </Text>
-              </Pressable>
+                  <View style={[styles.catRadio, { borderColor: category === cat ? colors.primary : colors.border }]}>
+                    {category === cat && <View style={[styles.catRadioDot, { backgroundColor: colors.primary }]} />}
+                  </View>
+                  <Text style={[styles.catLabel, { color: colors.foreground }]}>
+                    {CATEGORY_LABELS[cat]}
+                  </Text>
+                </Pressable>
+                {i < CATEGORIES.length - 1 && <View style={[styles.sep, { backgroundColor: colors.border }]} />}
+              </React.Fragment>
             ))}
           </View>
         </View>
 
-        <View style={styles.fieldGroup}>
+        <View style={styles.section}>
           <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Note (optional)</Text>
-          <View
-            style={[
-              styles.inputWrap,
-              styles.textareaWrap,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-          >
+          <View style={[styles.inputBox, styles.textareaBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <TextInput
-              style={[styles.input, styles.textarea, { color: colors.foreground }]}
-              placeholder="What made this site suspicious? (optional)"
+              style={[styles.textInput, styles.textarea, { color: colors.foreground }]}
+              placeholder="What made this site suspicious?"
               placeholderTextColor={colors.mutedForeground}
               value={note}
               onChangeText={setNote}
@@ -164,18 +132,16 @@ export default function ReportScreen() {
         </View>
 
         {!!error && (
-          <Text style={[styles.errorText, { color: colors.blockStrict }]}>{error}</Text>
+          <View style={[styles.errorRow, { backgroundColor: colors.blockStrict + "18" }]}>
+            <Feather name="alert-circle" size={13} color={colors.blockStrict} />
+            <Text style={[styles.errorText, { color: colors.blockStrict }]}>{error}</Text>
+          </View>
         )}
 
-        <View style={[styles.disclaimer, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={[styles.disclaimerBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Feather name="info" size={12} color={colors.mutedForeground} />
           <Text style={[styles.disclaimerText, { color: colors.mutedForeground }]}>
-            Reports are community-sourced signals, not confirmed accusations. We use terms like "AI-like" and "community-reported" — not "confirmed AI."
-          </Text>
-        </View>
-
-        <View style={styles.limits}>
-          <Text style={[styles.limitsText, { color: colors.mutedForeground }]}>
-            Limits: max 3 reports per domain per day, 25 total per day.
+            Reports are community signals, not confirmed accusations. We use "AI-like" and "community-reported" — not "confirmed AI." Limits: 3 reports per domain/day, 25 total/day.
           </Text>
         </View>
 
@@ -198,98 +164,26 @@ export default function ReportScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: {
-    paddingHorizontal: 20,
-    gap: 18,
-  },
-  title: {
-    fontSize: 26,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: -0.5,
-  },
-  subtitle: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-    marginTop: -6,
-  },
-  successBanner: {
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 14,
-  },
-  successText: {
-    fontSize: 14,
-    fontFamily: "Inter_500Medium",
-    lineHeight: 20,
-  },
-  fieldGroup: {
-    gap: 8,
-  },
-  fieldLabel: {
-    fontSize: 11,
-    fontFamily: "Inter_500Medium",
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-  },
-  inputWrap: {
-    borderRadius: 12,
-    borderWidth: 1.5,
-    paddingHorizontal: 14,
-    paddingVertical: 2,
-  },
-  textareaWrap: {
-    paddingVertical: 10,
-  },
-  input: {
-    fontSize: 15,
-    fontFamily: "Inter_400Regular",
-    height: 48,
-  },
-  textarea: {
-    height: 90,
-  },
-  categories: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  catChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  catChipText: {
-    fontSize: 12,
-    fontFamily: "Inter_500Medium",
-  },
-  errorText: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    marginTop: -8,
-  },
-  disclaimer: {
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 12,
-  },
-  disclaimerText: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-    lineHeight: 18,
-  },
-  limits: {},
-  limitsText: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-  },
-  submitBtn: {
-    borderRadius: 14,
-    paddingVertical: 16,
-    alignItems: "center",
-  },
-  submitBtnText: {
-    fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
-  },
+  content: { paddingHorizontal: 16, gap: 16 },
+  pageTitle: { fontSize: 22, fontFamily: "Inter_700Bold", letterSpacing: -0.3 },
+  successRow: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 8, padding: 12 },
+  successText: { fontSize: 13, fontFamily: "Inter_500Medium", flex: 1 },
+  section: { gap: 6 },
+  fieldLabel: { fontSize: 11, fontFamily: "Inter_500Medium", textTransform: "uppercase", letterSpacing: 0.7, marginLeft: 2 },
+  inputBox: { flexDirection: "row", alignItems: "center", borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, gap: 8 },
+  textareaBox: { alignItems: "flex-start", paddingVertical: 10 },
+  textInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular", height: 44 },
+  textarea: { height: 80 },
+  catGroup: { borderRadius: 10, borderWidth: 1, overflow: "hidden" },
+  catRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 12, gap: 12 },
+  catRadio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  catRadioDot: { width: 8, height: 8, borderRadius: 4 },
+  catLabel: { fontSize: 13, fontFamily: "Inter_400Regular", flex: 1 },
+  sep: { height: 1, marginLeft: 44 },
+  errorRow: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  errorText: { fontSize: 13, fontFamily: "Inter_400Regular" },
+  disclaimerBox: { flexDirection: "row", gap: 8, borderRadius: 8, borderWidth: 1, padding: 12, alignItems: "flex-start" },
+  disclaimerText: { fontSize: 11, fontFamily: "Inter_400Regular", lineHeight: 17, flex: 1 },
+  submitBtn: { borderRadius: 10, paddingVertical: 15, alignItems: "center" },
+  submitBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
 });

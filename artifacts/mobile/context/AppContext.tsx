@@ -48,7 +48,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   strictMode: false,
   openInNewTab: true,
   demoDataEnabled: true,
-  theme: "system",
+  theme: "dark",
 };
 
 const KEYS = {
@@ -86,7 +86,7 @@ type AppContextValue = {
   totalWarnedDomains: number;
 };
 
-const AppContext = createContext<AppContextValue | null>(null);
+export const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
