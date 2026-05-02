@@ -22,7 +22,7 @@ import {
 import { safeGet, safeRemove, safeSet } from "@/lib/safeStorage";
 
 export type { ReportCategory, DomainRiskTier, DomainReputation };
-export type SearchEngine = "google_web" | "google_normal" | "duckduckgo" | "brave";
+export type SearchEngine = "google_web" | "google_normal" | "duckduckgo" | "brave" | "bing";
 export type ThemeMode = "dark" | "light" | "system";
 
 export type Report = {

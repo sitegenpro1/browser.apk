@@ -30,6 +30,7 @@ type Props = {
   onError?: (err: BrowserError) => void;
   onAiHideResult?: (success: boolean) => void;
   onTextSelection?: (text: string) => void;
+  onScrollAtTop?: (atTop: boolean) => void;
 };
 
 // Web platform stub — real browsing runs on Android via react-native-webview.

@@ -9,6 +9,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   Share,
   StyleSheet,
@@ -35,6 +36,7 @@ const ENGINES: { value: SearchEngine; label: string }[] = [
   { value: "google_normal", label: "Google" },
   { value: "duckduckgo", label: "DuckDuckGo No-AI" },
   { value: "brave", label: "Brave Search" },
+  { value: "bing", label: "Bing (No Copilot)" },
 ];
 
 // ─── Search chips ─────────────────────────────────────────────────────────────
@@ -342,6 +344,7 @@ const ENGINE_ICONS: Record<SearchEngine, string> = {
   google_normal: "G",
   duckduckgo: "D",
   brave: "B",
+  bing: "Ⓑ",
 };
 
 const ENGINE_SHORT: Record<SearchEngine, string> = {
@@ -349,6 +352,7 @@ const ENGINE_SHORT: Record<SearchEngine, string> = {
   google_normal: "Google",
   duckduckgo: "DDG",
   brave: "Brave",
+  bing: "Bing",
 };
 
 const ENGINE_NO_AI: Record<SearchEngine, boolean> = {
@@ -356,6 +360,7 @@ const ENGINE_NO_AI: Record<SearchEngine, boolean> = {
   google_normal: false,
   duckduckgo: true,
   brave: true,
+  bing: true,
 };
 
 const QUICK_ACTIONS = [
@@ -686,6 +691,10 @@ export default function BrowserScreen() {
   const [selectedText, setSelectedText] = useState("");
   const [showSelectionSheet, setShowSelectionSheet] = useState(false);
 
+  // ─ pull to refresh state ─
+  const [isAtScrollTop, setIsAtScrollTop] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
   // ─ domain safety state ─
   const [warningDismissed, setWarningDismissed] = useState(false);
   const [forceLoad, setForceLoad] = useState(false);
@@ -733,6 +742,8 @@ export default function BrowserScreen() {
       setSelectedText("");
       setCanGoBack(false);
       setCanGoForward(false);
+      setIsAtScrollTop(true);
+      setIsRefreshing(false);
       if (url) setLoadKey((k) => k + 1);
     }
   }, [activeTab.id]);
@@ -799,6 +810,11 @@ export default function BrowserScreen() {
     setAddressInput(getDisplayUrl(url));
     setLoadKey((k) => k + 1);
     updateTab(activeTab.id, { url });
+  }
+
+  function handleRefresh() {
+    setIsRefreshing(true);
+    browserRef.current?.reload();
   }
 
   function handleAiHideResult(success: boolean) {
@@ -1195,7 +1211,20 @@ export default function BrowserScreen() {
           aiHiddenCount={aiHiddenCount}
         />
       ) : (
-        <View style={styles.webviewContainer}>
+        <ScrollView
+          style={styles.webviewContainer}
+          contentContainerStyle={{ flex: 1 }}
+          scrollEnabled={isAtScrollTop}
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={handleRefresh}
+              tintColor="#7B5CFF"
+              colors={["#7B5CFF"]}
+              progressBackgroundColor="#10101E"
+            />
+          }
+        >
           <BrowserView
             key={`${activeTab.id}-${loadKey}`}
             ref={browserRef}
@@ -1204,15 +1233,16 @@ export default function BrowserScreen() {
             onUrlChange={handleUrlChange}
             onTitleChange={handleTitleChange}
             onLoadStart={() => { setIsLoading(true); setProgress(0.08); }}
-            onLoadEnd={() => { setIsLoading(false); setProgress(1); }}
+            onLoadEnd={() => { setIsLoading(false); setProgress(1); setIsRefreshing(false); }}
             onLoadProgress={setProgress}
             onCanGoBack={setCanGoBack}
             onCanGoForward={setCanGoForward}
             onNavigationRequest={handleNavigationRequest}
             onAiHideResult={handleAiHideResult}
             onTextSelection={handleTextSelection}
+            onScrollAtTop={setIsAtScrollTop}
           />
-        </View>
+        </ScrollView>
       )}
 
       {/* ── Browser footer ── */}

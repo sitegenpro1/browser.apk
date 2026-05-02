@@ -31,6 +31,7 @@ type Props = {
   onError?: (err: BrowserError) => void;
   onAiHideResult?: (success: boolean) => void;
   onTextSelection?: (text: string) => void;
+  onScrollAtTop?: (atTop: boolean) => void;
 };
 
 const BLOCKED_SCHEMES = ["javascript:", "data:", "file:", "intent:", "vbscript:", "blob:"];
@@ -381,6 +382,143 @@ const TEXT_SELECTION_SCRIPT = `(function(){
   });
 })();true;`;
 
+// ─── YouTube AI element selectors ────────────────────────────────────────────
+const YOUTUBE_AI_SELECTORS = [
+  "#clarify-box",
+  "ytd-rich-section-renderer",
+  "[target-id='engagement-panel-summarizer']",
+  "#engagement-panel-summarizer",
+  "ytd-rich-metadata-renderer",
+  "[class*='ai-chip']",
+  "[aria-label*='AI']",
+].join(",");
+
+// ─── Bing AI (Copilot) element selectors ─────────────────────────────────────
+const BING_AI_SELECTORS = [
+  "#b_sydConvCont",
+  "#cib-serp-main",
+  "#cib-action-bar-main",
+  "[id*='cib-']",
+  "[id*='sydney']",
+  "[class*='copilot']",
+  "[class*='Copilot']",
+  "[data-tag='Copilot']",
+  ".b_ans.b_top",
+  "#b_context",
+  ".b_ai",
+  ".b_no_tap_hl",
+  "#tgt_cont",
+].join(",");
+
+// ─── YouTube AI hide script ───────────────────────────────────────────────────
+const YOUTUBE_AI_HIDE_SCRIPT = `
+(function() {
+  'use strict';
+  try {
+    if (!document.getElementById('hwb-yt-ai-hide')) {
+      var s = document.createElement('style');
+      s.id = 'hwb-yt-ai-hide';
+      s.textContent = ${JSON.stringify(YOUTUBE_AI_SELECTORS + "{ display:none!important; }")};
+      (document.head || document.documentElement).appendChild(s);
+    }
+
+    function hideYtAi(root) {
+      if (!root || !root.querySelectorAll) return;
+      try {
+        var els = root.querySelectorAll('#clarify-box,[target-id="engagement-panel-summarizer"],ytd-rich-section-renderer');
+        for (var i = 0; i < els.length; i++) {
+          els[i].style.setProperty('display', 'none', 'important');
+        }
+      } catch(e) {}
+    }
+
+    hideYtAi(document.body);
+
+    if (window.MutationObserver && !window.__hwb_yt_obs) {
+      window.__hwb_yt_obs = true;
+      var t;
+      new MutationObserver(function(ms) {
+        clearTimeout(t);
+        t = setTimeout(function() {
+          ms.forEach(function(m) {
+            m.addedNodes.forEach(function(n) { if (n.nodeType === 1) hideYtAi(n); });
+          });
+        }, 300);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+
+    if (!window.__hwb_yt_delayed) {
+      window.__hwb_yt_delayed = true;
+      setTimeout(function() { try { hideYtAi(document.body); } catch(e) {} }, 2000);
+    }
+  } catch(e) {}
+})();
+true;
+`;
+
+// ─── Bing AI (Copilot) hide script ───────────────────────────────────────────
+const BING_AI_HIDE_SCRIPT = `
+(function() {
+  'use strict';
+  try {
+    if (!document.getElementById('hwb-bing-ai-hide')) {
+      var s = document.createElement('style');
+      s.id = 'hwb-bing-ai-hide';
+      s.textContent = ${JSON.stringify(BING_AI_SELECTORS + "{ display:none!important; }")};
+      (document.head || document.documentElement).appendChild(s);
+    }
+
+    function hideBingAi(root) {
+      if (!root || !root.querySelectorAll) return;
+      try {
+        var els = root.querySelectorAll('#b_sydConvCont,#cib-serp-main,[id*="cib-"],.b_ai');
+        for (var i = 0; i < els.length; i++) {
+          els[i].style.setProperty('display', 'none', 'important');
+        }
+      } catch(e) {}
+    }
+
+    hideBingAi(document.body);
+
+    if (window.MutationObserver && !window.__hwb_bing_obs) {
+      window.__hwb_bing_obs = true;
+      var t;
+      new MutationObserver(function(ms) {
+        clearTimeout(t);
+        t = setTimeout(function() {
+          ms.forEach(function(m) {
+            m.addedNodes.forEach(function(n) { if (n.nodeType === 1) hideBingAi(n); });
+          });
+        }, 200);
+      }).observe(document.body, { childList: true, subtree: true });
+    }
+
+    if (!window.__hwb_bing_delayed) {
+      window.__hwb_bing_delayed = true;
+      setTimeout(function() { try { hideBingAi(document.body); } catch(e) {} }, 1500);
+    }
+  } catch(e) {}
+})();
+true;
+`;
+
+// ─── Scroll position tracking script ─────────────────────────────────────────
+// Posts {type:'scrolltop',atTop:bool} when scroll crosses the top boundary.
+// Used by the parent to enable/disable pull-to-refresh.
+const SCROLL_TRACK_SCRIPT = `(function(){
+  if(window.__hwb_scroll_track)return;
+  window.__hwb_scroll_track=true;
+  function report(atTop){
+    try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'scrolltop',atTop:atTop}));}catch(e){}
+  }
+  var lastAtTop=window.scrollY<=8;
+  report(lastAtTop);
+  window.addEventListener('scroll',function(){
+    var now=window.scrollY<=8;
+    if(now!==lastAtTop){lastAtTop=now;report(now);}
+  },{passive:true});
+})();true;`;
+
 // ─── URL classifiers ──────────────────────────────────────────────────────────
 function isGoogleSearch(url: string): boolean {
   return /^https?:\/\/(?:www\.)?google\.[a-z.]+\/search/i.test(url);
@@ -392,6 +530,14 @@ function isDDGSearch(url: string): boolean {
 
 function isBraveSearch(url: string): boolean {
   return /^https?:\/\/search\.brave\.com\/search/i.test(url);
+}
+
+function isBingSearch(url: string): boolean {
+  return /^https?:\/\/(?:www\.)?bing\.com\/search/i.test(url);
+}
+
+function isYouTube(url: string): boolean {
+  return /^https?:\/\/(?:www\.)?youtube\.com/i.test(url);
 }
 
 function isSensitivePage(url: string): boolean {
@@ -414,6 +560,7 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     onAiHideResult,
     onTitleChange,
     onTextSelection,
+    onScrollAtTop,
   } = props;
 
   const webViewRef = useRef<WebView>(null);
@@ -443,7 +590,7 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
       `try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'title',title:document.title||''}))}catch(e){}; true;`
     );
 
-    // AI hiding — run for the right engine
+    // AI hiding — run for the right engine / site
     if (!isSensitivePage(curUrl)) {
       if (isGoogleSearch(curUrl)) {
         webViewRef.current?.injectJavaScript(GOOGLE_AI_HIDE_SCRIPT);
@@ -451,6 +598,10 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
         webViewRef.current?.injectJavaScript(DDG_AI_HIDE_SCRIPT);
       } else if (isBraveSearch(curUrl)) {
         webViewRef.current?.injectJavaScript(BRAVE_AI_HIDE_SCRIPT);
+      } else if (isBingSearch(curUrl)) {
+        webViewRef.current?.injectJavaScript(BING_AI_HIDE_SCRIPT);
+      } else if (isYouTube(curUrl)) {
+        webViewRef.current?.injectJavaScript(YOUTUBE_AI_HIDE_SCRIPT);
       }
     }
 
@@ -461,6 +612,9 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
 
     // Text selection listener
     webViewRef.current?.injectJavaScript(TEXT_SELECTION_SCRIPT);
+
+    // Scroll position tracking (for pull-to-refresh)
+    webViewRef.current?.injectJavaScript(SCROLL_TRACK_SCRIPT);
   }
 
   function handleNavChange(state: WebViewNavigation) {
@@ -491,6 +645,8 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
         onTitleChange?.(String(data.title));
       } else if (data.type === "selection") {
         onTextSelection?.(String(data.text ?? ""));
+      } else if (data.type === "scrolltop") {
+        onScrollAtTop?.(Boolean(data.atTop));
       }
     } catch {}
   }
