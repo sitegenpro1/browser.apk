@@ -33,7 +33,6 @@ import { useColors } from "@/hooks/useColors";
 
 const ENGINES: { value: SearchEngine; label: string }[] = [
   { value: "google_web", label: "Google Web Mode" },
-  { value: "google_normal", label: "Google" },
   { value: "duckduckgo", label: "DuckDuckGo No-AI" },
   { value: "brave", label: "Brave Search" },
 ];
@@ -340,21 +339,18 @@ function FooterBtn({
 
 const ENGINE_ICONS: Record<SearchEngine, string> = {
   google_web: "G",
-  google_normal: "G",
   duckduckgo: "D",
   brave: "B",
 };
 
 const ENGINE_SHORT: Record<SearchEngine, string> = {
   google_web: "Web Mode",
-  google_normal: "Google",
   duckduckgo: "DDG",
   brave: "Brave",
 };
 
 const ENGINE_NO_AI: Record<SearchEngine, boolean> = {
   google_web: true,
-  google_normal: false,
   duckduckgo: true,
   brave: true,
 };

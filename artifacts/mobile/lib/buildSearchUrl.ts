@@ -1,6 +1,6 @@
 import { isLikelyUrl } from "./normalizeDomain";
 
-export type SearchEngine = "google_web" | "google_normal" | "duckduckgo" | "brave";
+export type SearchEngine = "google_web" | "duckduckgo" | "brave";
 
 const BLOCKED_SCHEMES = ["javascript:", "data:", "file:", "vbscript:"];
 
@@ -28,8 +28,6 @@ export function buildSearchUrl(input: string, engine: SearchEngine): string | nu
     case "google_web":
       // udm=14 = Web mode (no AI Overview, no featured snippets)
       return `https://www.google.com/search?q=${encoded}&udm=14`;
-    case "google_normal":
-      return `https://www.google.com/search?q=${encoded}`;
     case "duckduckgo":
       // noai.duckduckgo.com — official DDG subdomain that disables AI answers
       // kae=-1 disables AI answers as fallback, k1=-1 disables ads, kp=-1 turns off safe search filter

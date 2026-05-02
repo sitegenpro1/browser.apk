@@ -16,7 +16,6 @@ export default function SettingsScreen() {
 
   const engines: Array<{ value: SearchEngine; label: string }> = [
     { value: "google_web", label: "Google Web Mode (udm=14)" },
-    { value: "google_normal", label: "Google Normal" },
     { value: "duckduckgo", label: "DuckDuckGo" },
     { value: "brave", label: "Brave Search" },
   ];
