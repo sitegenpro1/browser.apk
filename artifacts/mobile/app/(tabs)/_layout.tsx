@@ -52,15 +52,15 @@ function ClassicTabLayout() {
         tabBarStyle: {
           position: "absolute",
           backgroundColor: isIOS ? "transparent" : colors.toolbar,
-          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopWidth: 1,
           borderTopColor: colors.border,
-          elevation: 0,
-          ...(isWeb ? { height: 60 } : {}),
+          elevation: 8,
+          height: isWeb ? 62 : 58,
         },
         tabBarBackground: () =>
           isIOS ? (
             <BlurView
-              intensity={100}
+              intensity={90}
               tint={isDark ? "dark" : "light"}
               style={StyleSheet.absoluteFill}
             />
@@ -69,10 +69,11 @@ function ClassicTabLayout() {
           ),
         tabBarLabelStyle: {
           fontSize: 10,
-          fontFamily: "Inter_500Medium",
+          fontFamily: "Inter_700Bold",
+          letterSpacing: 0.3,
         },
         tabBarItemStyle: {
-          paddingVertical: 4,
+          paddingVertical: 5,
         },
       }}
     >
