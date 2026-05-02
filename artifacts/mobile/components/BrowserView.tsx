@@ -1,12 +1,18 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import React, { forwardRef, useEffect, useImperativeHandle } from "react";
+import { StyleSheet, Text, View } from "react-native";
 
 export type BrowserViewHandle = {
   goBack: () => void;
   goForward: () => void;
   reload: () => void;
   stopLoading: () => void;
+};
+
+export type BrowserError = {
+  description: string;
+  code: number;
+  url: string;
 };
 
 type Props = {
@@ -17,148 +23,127 @@ type Props = {
   onLoadProgress?: (progress: number) => void;
   onCanGoBack?: (can: boolean) => void;
   onCanGoForward?: (can: boolean) => void;
+  onNavigationRequest?: (url: string) => void;
+  onError?: (err: BrowserError) => void;
+  onAiHideResult?: (success: boolean) => void;
 };
 
+// Web platform stub — real browsing runs on Android via react-native-webview.
+// This view shows what would be loaded on the device.
 export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => {
   const { url, onLoadStart, onLoadEnd } = props;
-  const iframeRef = useRef<any>(null);
-  const [loadState, setLoadState] = useState<"loading" | "loaded" | "blocked">("loading");
-  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useImperativeHandle(ref, () => ({
-    goBack: () => {
-      try {
-        iframeRef.current?.contentWindow?.history.go(-1);
-      } catch {}
-    },
-    goForward: () => {
-      try {
-        iframeRef.current?.contentWindow?.history.go(1);
-      } catch {}
-    },
-    reload: () => {
-      try {
-        if (iframeRef.current) {
-          const src = iframeRef.current.src;
-          iframeRef.current.src = "";
-          setTimeout(() => {
-            if (iframeRef.current) iframeRef.current.src = src;
-          }, 50);
-        }
-      } catch {}
-    },
-    stopLoading: () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    },
+    goBack: () => {},
+    goForward: () => {},
+    reload: () => {},
+    stopLoading: () => {},
   }));
 
   useEffect(() => {
-    setLoadState("loading");
     onLoadStart?.();
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    timeoutRef.current = setTimeout(() => {
-      setLoadState("blocked");
-      onLoadEnd?.();
-    }, 4000);
-    return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    };
+    const t = setTimeout(() => onLoadEnd?.(), 400);
+    return () => clearTimeout(t);
   }, [url]);
+
+  const isGoogle = /google\./i.test(url);
 
   return (
     <View style={styles.container}>
-      {/* @ts-ignore */}
-      <iframe
-        ref={iframeRef}
-        src={url}
-        style={{
-          width: "100%",
-          height: "100%",
-          border: "none",
-          display: loadState === "blocked" ? "none" : "block",
-        }}
-        onLoad={() => {
-          if (timeoutRef.current) clearTimeout(timeoutRef.current);
-          setLoadState("loaded");
-          onLoadEnd?.();
-        }}
-        onError={() => {
-          if (timeoutRef.current) clearTimeout(timeoutRef.current);
-          setLoadState("blocked");
-          onLoadEnd?.();
-        }}
-        sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
-      />
-      {loadState === "blocked" && (
-        <View style={styles.blocked}>
-          <View style={styles.blockedIcon}>
-            <Feather name="shield-off" size={32} color="#9aa0a6" />
-          </View>
-          <Text style={styles.blockedTitle}>Preview blocked</Text>
-          <Text style={styles.blockedBody}>
-            This site prevents embedding in web previews.{"\n"}
-            On Android, the full WebView opens this site natively without restrictions.
-          </Text>
-          <View style={styles.urlTag}>
-            <Feather name="globe" size={12} color="#8ab4f8" />
-            <Text style={styles.urlText} numberOfLines={1}>
-              {url}
-            </Text>
-          </View>
+      <View style={styles.icon}>
+        <Feather name="smartphone" size={36} color="#8ab4f8" />
+      </View>
+
+      <Text style={styles.heading}>Android WebView</Text>
+
+      <Text style={styles.body}>
+        Human Web Browser is a native Android app built with React Native + Expo.
+        {"\n\n"}
+        On Android (Expo Go or APK), this area shows the real website inside a full WebView — no iframe, no restrictions.
+      </Text>
+
+      <View style={styles.urlPill}>
+        <Feather name="globe" size={11} color="#9aa0a6" />
+        <Text style={styles.urlText} numberOfLines={2}>{url}</Text>
+      </View>
+
+      {isGoogle && (
+        <View style={styles.featureList}>
+          <FeatureRow icon="check-circle" text="Google Web Mode (udm=14) enforced" color="#81c995" />
+          <FeatureRow icon="check-circle" text="AI Overview hiding injected via JS" color="#81c995" />
+          <FeatureRow icon="check-circle" text="Domain reputation checked before load" color="#81c995" />
+          <FeatureRow icon="zap" text="Try the app on Android for full experience" color="#8ab4f8" />
+        </View>
+      )}
+
+      {!isGoogle && (
+        <View style={styles.featureList}>
+          <FeatureRow icon="check-circle" text="URL will load in native WebView on Android" color="#81c995" />
+          <FeatureRow icon="shield" text="Domain reputation checked before load" color="#8ab4f8" />
         </View>
       )}
     </View>
   );
 });
 
+function FeatureRow({ icon, text, color }: { icon: any; text: string; color: string }) {
+  return (
+    <View style={styles.featureRow}>
+      <Feather name={icon} size={13} color={color} />
+      <Text style={[styles.featureText, { color }]}>{text}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#1a1a1c",
-  },
-  blocked: {
-    flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 40,
-    gap: 12,
+    padding: 32,
+    gap: 14,
   },
-  blockedIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: "#2c2c2e",
+  icon: {
+    width: 76,
+    height: 76,
+    borderRadius: 20,
+    backgroundColor: "#8ab4f8" + "18",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 4,
   },
-  blockedTitle: {
+  heading: {
     color: "#e8eaed",
-    fontSize: 17,
-    fontFamily: "Inter_600SemiBold",
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+    textAlign: "center",
   },
-  blockedBody: {
+  body: {
     color: "#9aa0a6",
     fontSize: 13,
     fontFamily: "Inter_400Regular",
     textAlign: "center",
-    lineHeight: 20,
+    lineHeight: 21,
+    maxWidth: 310,
   },
-  urlTag: {
+  urlPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     backgroundColor: "#2c2c2e",
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    marginTop: 4,
+    paddingVertical: 7,
+    borderRadius: 18,
     maxWidth: "100%",
   },
   urlText: {
     color: "#8ab4f8",
-    fontSize: 12,
+    fontSize: 11,
     fontFamily: "Inter_400Regular",
     flex: 1,
   },
+  featureList: { gap: 8, alignSelf: "stretch", marginTop: 4 },
+  featureRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  featureText: { fontSize: 12, fontFamily: "Inter_400Regular", flex: 1 },
 });

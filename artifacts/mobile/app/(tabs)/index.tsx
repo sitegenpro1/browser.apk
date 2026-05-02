@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Keyboard,
   Platform,
@@ -19,15 +19,18 @@ import { useApp } from "@/context/AppContext";
 import { type SearchEngine } from "@/lib/buildSearchUrl";
 import { buildSearchUrl } from "@/lib/buildSearchUrl";
 import { normalizeDomain } from "@/lib/normalizeDomain";
-import { type DomainReputation } from "@/lib/riskScore";
 import { useColors } from "@/hooks/useColors";
 
+// ─── Search engine definitions ───────────────────────────────────────────────
+
 const ENGINES: { value: SearchEngine; label: string }[] = [
-  { value: "google_web", label: "Google Web" },
+  { value: "google_web", label: "Google Web Mode" },
   { value: "google_normal", label: "Google" },
   { value: "duckduckgo", label: "DuckDuckGo" },
-  { value: "brave", label: "Brave" },
+  { value: "brave", label: "Brave Search" },
 ];
+
+// ─── Main screen ─────────────────────────────────────────────────────────────
 
 export default function BrowserScreen() {
   const colors = useColors();
@@ -38,10 +41,12 @@ export default function BrowserScreen() {
     getDomainReputation,
     blockedDomains,
     trustedDomains,
+    addTrustedDomain,
     reports,
     totalWarnedDomains,
   } = useApp();
 
+  // ─ browser state ─
   const [activeUrl, setActiveUrl] = useState("");
   const [addressInput, setAddressInput] = useState("");
   const [isEditingAddress, setIsEditingAddress] = useState(false);
@@ -49,35 +54,48 @@ export default function BrowserScreen() {
   const [progress, setProgress] = useState(0);
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
+
+  // ─ UX state ─
   const [selectedEngine, setSelectedEngine] = useState<SearchEngine>(
     settings.defaultSearchEngine
   );
   const [warningDismissed, setWarningDismissed] = useState(false);
+  const [forceLoad, setForceLoad] = useState(false);
+  const [aiToast, setAiToast] = useState<{ success: boolean } | null>(null);
 
   const browserRef = useRef<BrowserViewHandle>(null);
-  const addressInputRef = useRef<TextInput>(null);
+  const addressRef = useRef<TextInput>(null);
 
   const isHome = !activeUrl;
   const isHttps = activeUrl.startsWith("https");
 
-  const currentDomain = useMemo(() => {
-    if (!activeUrl) return "";
-    return normalizeDomain(activeUrl) ?? "";
-  }, [activeUrl]);
-
-  const reputation = useMemo(() => {
-    if (!currentDomain) return null;
-    return getDomainReputation(currentDomain);
-  }, [currentDomain, getDomainReputation]);
-
+  // ─ derived domain & reputation ─
+  const currentDomain = useMemo(
+    () => (activeUrl ? (normalizeDomain(activeUrl) ?? "") : ""),
+    [activeUrl]
+  );
+  const reputation = useMemo(
+    () => (currentDomain ? getDomainReputation(currentDomain) : null),
+    [currentDomain, getDomainReputation]
+  );
   const isTrusted = currentDomain ? trustedDomains.includes(currentDomain) : false;
-  const isBlocked = currentDomain ? blockedDomains.includes(currentDomain) : false;
+  const isBlocked = !forceLoad && currentDomain
+    ? blockedDomains.includes(currentDomain)
+    : false;
   const showWarning =
     !warningDismissed &&
     reputation &&
     !isTrusted &&
     ["warn", "hide_strict", "block_strict"].includes(reputation.tier);
 
+  // ─ AI toast auto-dismiss ─
+  useEffect(() => {
+    if (!aiToast) return;
+    const t = setTimeout(() => setAiToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [aiToast]);
+
+  // ─ helpers ─
   function getDisplayUrl(url: string): string {
     if (!url) return "";
     try {
@@ -99,15 +117,31 @@ export default function BrowserScreen() {
     setAddressInput(getDisplayUrl(url));
     setIsEditingAddress(false);
     setWarningDismissed(false);
+    setForceLoad(false);
     Keyboard.dismiss();
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   }
 
+  function goHome() {
+    setActiveUrl("");
+    setAddressInput("");
+    setIsEditingAddress(false);
+    setWarningDismissed(false);
+    setForceLoad(false);
+    setCanGoBack(false);
+    setCanGoForward(false);
+    Keyboard.dismiss();
+  }
+
   function handleUrlChange(url: string) {
     setActiveUrl(url);
-    if (!isEditingAddress) {
-      setAddressInput(getDisplayUrl(url));
-    }
+    if (!isEditingAddress) setAddressInput(getDisplayUrl(url));
+  }
+
+  function handleNavigationRequest(url: string) {
+    // Called by WebView when it wants to redirect (e.g. adding udm=14)
+    setActiveUrl(url);
+    setAddressInput(getDisplayUrl(url));
   }
 
   function handleAddressFocus() {
@@ -120,48 +154,137 @@ export default function BrowserScreen() {
     setAddressInput(activeUrl ? getDisplayUrl(activeUrl) : "");
   }
 
+  function handleAiHideResult(success: boolean) {
+    setAiToast({ success });
+  }
+
   function shieldColor() {
     if (!reputation) return colors.mutedForeground;
     switch (reputation.tier) {
-      case "warn": return colors.warn;
-      case "hide_strict": return colors.hideStrict;
       case "block_strict": return colors.blockStrict;
+      case "hide_strict": return colors.hideStrict;
+      case "warn": return colors.warn;
       default: return colors.clean;
     }
   }
 
   const topPad = Platform.OS === "web" ? 0 : insets.top;
 
-  return (
-    <View style={[styles.root, { backgroundColor: colors.background, paddingTop: topPad }]}>
-      {/* ── Toolbar ── */}
-      <View style={[styles.toolbar, { backgroundColor: colors.toolbar }]}>
-        <View style={styles.navBtns}>
-          <Pressable
-            style={({ pressed }) => [styles.navBtn, { opacity: canGoBack ? (pressed ? 0.5 : 1) : 0.25 }]}
-            onPress={() => browserRef.current?.goBack()}
-            disabled={!canGoBack}
-            hitSlop={6}
-          >
+  // ─ Blocked domain screen ─
+  if (isBlocked && !isHome) {
+    return (
+      <View style={[styles.root, { backgroundColor: colors.background, paddingTop: topPad }]}>
+        {/* Minimal toolbar */}
+        <View style={[styles.toolbar, { backgroundColor: colors.toolbar }]}>
+          <Pressable onPress={goHome} style={styles.navBtn} hitSlop={8}>
             <Feather name="arrow-left" size={19} color={colors.foreground} />
           </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.navBtn, { opacity: canGoForward ? (pressed ? 0.5 : 1) : 0.25 }]}
-            onPress={() => browserRef.current?.goForward()}
-            disabled={!canGoForward}
-            hitSlop={6}
-          >
-            <Feather name="arrow-right" size={19} color={colors.foreground} />
-          </Pressable>
+          <View style={[styles.addressBar, { backgroundColor: colors.addressBar }]}>
+            <Feather name="slash" size={11} color={colors.blockStrict} />
+            <Text style={[styles.addressDisplay, { color: colors.blockStrict }]} numberOfLines={1}>
+              {currentDomain}
+            </Text>
+          </View>
         </View>
 
+        {/* Blocked warning body */}
+        <View style={[styles.blockedScreen, { backgroundColor: colors.background }]}>
+          <View style={[styles.blockedIcon, { backgroundColor: colors.blockStrict + "18" }]}>
+            <Feather name="slash" size={36} color={colors.blockStrict} />
+          </View>
+          <Text style={[styles.blockedTitle, { color: colors.foreground }]}>
+            Blocked domain
+          </Text>
+          <Text style={[styles.blockedDomain, { color: colors.blockStrict }]}>
+            {currentDomain}
+          </Text>
+          <Text style={[styles.blockedBody, { color: colors.mutedForeground }]}>
+            This domain is on your personal blocklist.
+            {reputation && reputation.totalReports > 0
+              ? `\n${reputation.totalReports} community report${reputation.totalReports !== 1 ? "s" : ""} on record.`
+              : ""}
+          </Text>
+
+          <View style={styles.blockedActions}>
+            <Pressable
+              style={({ pressed }) => [
+                styles.blockedBtnPrimary,
+                { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1 },
+              ]}
+              onPress={goHome}
+            >
+              <Feather name="arrow-left" size={15} color={colors.primaryForeground} />
+              <Text style={[styles.blockedBtnPrimaryText, { color: colors.primaryForeground }]}>
+                Go Back
+              </Text>
+            </Pressable>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.blockedBtnSecondary,
+                { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.8 : 1 },
+              ]}
+              onPress={() => setForceLoad(true)}
+            >
+              <Text style={[styles.blockedBtnSecondaryText, { color: colors.foreground }]}>
+                Open Anyway
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                addTrustedDomain(currentDomain);
+                setForceLoad(true);
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              }}
+              style={({ pressed }) => [styles.blockedBtnText, { opacity: pressed ? 0.6 : 1 }]}
+            >
+              <Text style={[styles.blockedBtnTextLabel, { color: colors.clean }]}>
+                Trust This Domain
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  // ─ Main browser layout ─
+  return (
+    <View style={[styles.root, { backgroundColor: colors.background, paddingTop: topPad }]}>
+
+      {/* ── Toolbar ── */}
+      <View style={[styles.toolbar, { backgroundColor: colors.toolbar }]}>
+        {/* Back/forward (hidden on home) */}
+        {!isHome && (
+          <View style={styles.navBtns}>
+            <Pressable
+              style={({ pressed }) => [styles.navBtn, { opacity: canGoBack ? (pressed ? 0.5 : 1) : 0.25 }]}
+              onPress={() => browserRef.current?.goBack()}
+              disabled={!canGoBack}
+              hitSlop={6}
+            >
+              <Feather name="arrow-left" size={18} color={colors.foreground} />
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [styles.navBtn, { opacity: canGoForward ? (pressed ? 0.5 : 1) : 0.25 }]}
+              onPress={() => browserRef.current?.goForward()}
+              disabled={!canGoForward}
+              hitSlop={6}
+            >
+              <Feather name="arrow-right" size={18} color={colors.foreground} />
+            </Pressable>
+          </View>
+        )}
+
+        {/* Address bar */}
         <Pressable
           style={[styles.addressBar, { backgroundColor: colors.addressBar }]}
           onPress={() => {
             if (!isEditingAddress) {
               setIsEditingAddress(true);
               setAddressInput(activeUrl || "");
-              setTimeout(() => addressInputRef.current?.focus(), 50);
+              setTimeout(() => addressRef.current?.focus(), 40);
             }
           }}
         >
@@ -170,13 +293,19 @@ export default function BrowserScreen() {
               name={isHttps ? "lock" : "globe"}
               size={11}
               color={isHttps ? colors.clean : colors.mutedForeground}
-              style={styles.lockIcon}
+              style={{ marginRight: 4 }}
             />
           ) : null}
           <TextInput
-            ref={addressInputRef}
+            ref={addressRef}
             style={[styles.addressInput, { color: colors.foreground }]}
-            value={isEditingAddress ? addressInput : activeUrl ? getDisplayUrl(activeUrl) : ""}
+            value={
+              isEditingAddress
+                ? addressInput
+                : activeUrl
+                ? getDisplayUrl(activeUrl)
+                : ""
+            }
             onChangeText={setAddressInput}
             onFocus={handleAddressFocus}
             onBlur={handleAddressBlur}
@@ -190,24 +319,27 @@ export default function BrowserScreen() {
             selectTextOnFocus
           />
           {isEditingAddress && addressInput.length > 0 && (
-            <Pressable onPress={() => setAddressInput("")} hitSlop={10} style={styles.clearBtn}>
+            <Pressable onPress={() => setAddressInput("")} hitSlop={10}>
               <Feather name="x" size={13} color={colors.mutedForeground} />
             </Pressable>
           )}
         </Pressable>
 
-        <View style={styles.rightBtns}>
+        {/* Right actions */}
+        <View style={styles.navBtns}>
           {!isHome && (
             <Pressable
               style={({ pressed }) => [styles.navBtn, { opacity: pressed ? 0.5 : 1 }]}
               onPress={() =>
-                isLoading ? browserRef.current?.stopLoading() : browserRef.current?.reload()
+                isLoading
+                  ? browserRef.current?.stopLoading()
+                  : browserRef.current?.reload()
               }
               hitSlop={6}
             >
               <Feather
                 name={isLoading ? "x" : "refresh-cw"}
-                size={17}
+                size={16}
                 color={colors.foreground}
               />
             </Pressable>
@@ -216,11 +348,14 @@ export default function BrowserScreen() {
             <Pressable
               style={({ pressed }) => [styles.navBtn, { opacity: pressed ? 0.5 : 1 }]}
               onPress={() =>
-                router.push({ pathname: "/(tabs)/check", params: { domain: currentDomain } })
+                router.push({
+                  pathname: "/(tabs)/check",
+                  params: { domain: currentDomain },
+                })
               }
               hitSlop={6}
             >
-              <Feather name="shield" size={17} color={shieldColor()} />
+              <Feather name="shield" size={16} color={shieldColor()} />
             </Pressable>
           )}
         </View>
@@ -232,35 +367,108 @@ export default function BrowserScreen() {
           <View
             style={[
               styles.progressFill,
-              { backgroundColor: colors.primary, width: `${Math.round(progress * 100)}%` as any },
+              {
+                backgroundColor: colors.primary,
+                width: `${Math.round(progress * 100)}%` as any,
+              },
             ]}
           />
         </View>
       )}
 
-      {/* ── Warning banner ── */}
+      {/* ── Community warning banner ── */}
       {showWarning && reputation && (
-        <WarningBanner
-          reputation={reputation}
-          colors={colors}
-          onCheck={() =>
-            router.push({ pathname: "/(tabs)/check", params: { domain: currentDomain } })
-          }
-          onDismiss={() => setWarningDismissed(true)}
-        />
+        <View
+          style={[
+            styles.warningBanner,
+            {
+              backgroundColor:
+                reputation.tier === "block_strict"
+                  ? colors.blockStrict + "20"
+                  : reputation.tier === "hide_strict"
+                  ? colors.hideStrict + "20"
+                  : colors.warn + "20",
+            },
+          ]}
+        >
+          <Feather
+            name="alert-triangle"
+            size={12}
+            color={
+              reputation.tier === "block_strict"
+                ? colors.blockStrict
+                : reputation.tier === "hide_strict"
+                ? colors.hideStrict
+                : colors.warn
+            }
+          />
+          <Text
+            style={[
+              styles.warningText,
+              {
+                color:
+                  reputation.tier === "block_strict"
+                    ? colors.blockStrict
+                    : reputation.tier === "hide_strict"
+                    ? colors.hideStrict
+                    : colors.warn,
+                flex: 1,
+              },
+            ]}
+            numberOfLines={1}
+          >
+            Community reports: {reputation.totalReports} on {currentDomain}
+          </Text>
+          <Pressable
+            onPress={() =>
+              router.push({
+                pathname: "/(tabs)/check",
+                params: { domain: currentDomain },
+              })
+            }
+            style={[styles.warningBtn, { borderColor: colors.border }]}
+          >
+            <Text style={[styles.warningBtnText, { color: colors.foreground }]}>
+              Details
+            </Text>
+          </Pressable>
+          <Pressable onPress={() => setWarningDismissed(true)} hitSlop={8}>
+            <Feather name="x" size={13} color={colors.mutedForeground} />
+          </Pressable>
+        </View>
       )}
 
-      {/* ── Blocked banner ── */}
-      {isBlocked && !isTrusted && (
-        <View style={[styles.banner, { backgroundColor: colors.blockStrict + "20" }]}>
-          <Feather name="slash" size={12} color={colors.blockStrict} />
-          <Text style={[styles.bannerText, { color: colors.blockStrict }]}>
-            On your personal blocklist
+      {/* ── AI toast ── */}
+      {aiToast && (
+        <View
+          style={[
+            styles.aiToast,
+            {
+              backgroundColor: aiToast.success
+                ? colors.clean + "20"
+                : colors.warn + "20",
+            },
+          ]}
+        >
+          <Feather
+            name={aiToast.success ? "check-circle" : "alert-circle"}
+            size={12}
+            color={aiToast.success ? colors.clean : colors.warn}
+          />
+          <Text
+            style={[
+              styles.aiToastText,
+              { color: aiToast.success ? colors.clean : colors.warn },
+            ]}
+          >
+            {aiToast.success
+              ? "Web Mode active · AI Overview hidden"
+              : "Web Mode active · AI hiding fallback failed"}
           </Text>
         </View>
       )}
 
-      {/* ── Main content ── */}
+      {/* ── Content area ── */}
       {isHome ? (
         <HomeTab
           colors={colors}
@@ -274,54 +482,104 @@ export default function BrowserScreen() {
           totalReports={reports.length}
         />
       ) : (
-        <BrowserView
-          ref={browserRef}
-          url={activeUrl}
-          onUrlChange={handleUrlChange}
-          onLoadStart={() => { setIsLoading(true); setProgress(0.05); }}
-          onLoadEnd={() => { setIsLoading(false); setProgress(1); }}
-          onLoadProgress={setProgress}
-          onCanGoBack={setCanGoBack}
-          onCanGoForward={setCanGoForward}
-        />
+        <View style={styles.webviewContainer}>
+          <BrowserView
+            ref={browserRef}
+            url={activeUrl}
+            onUrlChange={handleUrlChange}
+            onLoadStart={() => { setIsLoading(true); setProgress(0.05); }}
+            onLoadEnd={() => { setIsLoading(false); setProgress(1); }}
+            onLoadProgress={setProgress}
+            onCanGoBack={setCanGoBack}
+            onCanGoForward={setCanGoForward}
+            onNavigationRequest={handleNavigationRequest}
+            onAiHideResult={handleAiHideResult}
+          />
+        </View>
+      )}
+
+      {/* ── Browser footer (when browsing) ── */}
+      {!isHome && (
+        <View style={[styles.footer, { backgroundColor: colors.toolbar, borderTopColor: colors.border }]}>
+          <FooterBtn
+            icon="arrow-left"
+            color={canGoBack ? colors.foreground : colors.mutedForeground}
+            disabled={!canGoBack}
+            onPress={() => {
+              browserRef.current?.goBack();
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            }}
+          />
+          <FooterBtn
+            icon="arrow-right"
+            color={canGoForward ? colors.foreground : colors.mutedForeground}
+            disabled={!canGoForward}
+            onPress={() => {
+              browserRef.current?.goForward();
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            }}
+          />
+          <FooterBtn
+            icon="home"
+            color={colors.foreground}
+            onPress={() => {
+              goHome();
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            }}
+          />
+          <FooterBtn
+            icon="flag"
+            color={colors.warn}
+            onPress={() => {
+              router.push({
+                pathname: "/(tabs)/report",
+                params: { inputUrl: currentDomain },
+              });
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            }}
+          />
+          <FooterBtn
+            icon="settings"
+            color={colors.mutedForeground}
+            onPress={() => router.push("/settings")}
+          />
+        </View>
       )}
     </View>
   );
 }
 
-function WarningBanner({
-  reputation,
-  colors,
-  onCheck,
-  onDismiss,
-}: {
-  reputation: DomainReputation;
-  colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
-  onCheck: () => void;
-  onDismiss: () => void;
-}) {
-  const tierColor =
-    reputation.tier === "block_strict"
-      ? colors.blockStrict
-      : reputation.tier === "hide_strict"
-      ? colors.hideStrict
-      : colors.warn;
+// ─── Footer button ────────────────────────────────────────────────────────────
 
+function FooterBtn({
+  icon,
+  color,
+  disabled,
+  onPress,
+}: {
+  icon: any;
+  color: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
   return (
-    <View style={[styles.banner, { backgroundColor: tierColor + "20" }]}>
-      <Feather name="alert-triangle" size={12} color={tierColor} style={{ marginRight: 2 }} />
-      <Text style={[styles.bannerText, { color: tierColor, flex: 1 }]} numberOfLines={1}>
-        Community reports: {reputation.domain}
-      </Text>
-      <Pressable onPress={onCheck} style={[styles.bannerBtn, { borderColor: tierColor + "60" }]}>
-        <Text style={[styles.bannerBtnText, { color: tierColor }]}>Check</Text>
-      </Pressable>
-      <Pressable onPress={onDismiss} hitSlop={8}>
-        <Feather name="x" size={13} color={tierColor} />
-      </Pressable>
-    </View>
+    <Pressable
+      style={({ pressed }) => [
+        styles.footerBtn,
+        { opacity: disabled ? 0.25 : pressed ? 0.5 : 1 },
+      ]}
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={4}
+    >
+      <Feather name={icon} size={20} color={color} />
+    </Pressable>
   );
 }
+
+// ─── Home/new-tab page ────────────────────────────────────────────────────────
+
+type ColorsType = ReturnType<typeof import("@/hooks/useColors").useColors>;
 
 function HomeTab({
   colors,
@@ -334,7 +592,7 @@ function HomeTab({
   totalWarnedDomains,
   totalReports,
 }: {
-  colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
+  colors: ColorsType;
   selectedEngine: SearchEngine;
   setSelectedEngine: (e: SearchEngine) => void;
   onNavigate: (q: string) => void;
@@ -348,38 +606,41 @@ function HomeTab({
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={[styles.home, { backgroundColor: colors.background }]}
       contentContainerStyle={styles.homeContent}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.homeLogo}>
-        <View style={[styles.homeLogoMark, { backgroundColor: colors.primary + "1a" }]}>
+        <View style={[styles.homeLogoMark, { backgroundColor: colors.primary + "18" }]}>
           <Text style={[styles.homeLogoLetter, { color: colors.primary }]}>H</Text>
         </View>
         <Text style={[styles.homeTitle, { color: colors.foreground }]}>Human Web Browser</Text>
         <Text style={[styles.homeSubtitle, { color: colors.mutedForeground }]}>
-          Search the human web — no AI overviews.
+          Search without AI overviews.
         </Text>
       </View>
 
-      <View style={[styles.homeSearchBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Feather name="search" size={16} color={colors.mutedForeground} style={{ marginRight: 8 }} />
+      <View style={[styles.homeSearch, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <Feather name="search" size={15} color={colors.mutedForeground} />
         <TextInput
           style={[styles.homeSearchInput, { color: colors.foreground }]}
           placeholder="Search or enter address"
           placeholderTextColor={colors.mutedForeground}
           value={query}
           onChangeText={setQuery}
-          onSubmitEditing={() => onNavigate(query)}
+          onSubmitEditing={() => { onNavigate(query); setQuery(""); }}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
           maxLength={500}
         />
         {query.length > 0 && (
-          <Pressable onPress={() => onNavigate(query)} hitSlop={8}>
-            <Feather name="arrow-right" size={16} color={colors.primary} />
+          <Pressable
+            onPress={() => { onNavigate(query); setQuery(""); }}
+            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+          >
+            <Feather name="arrow-right" size={17} color={colors.primary} />
           </Pressable>
         )}
       </View>
@@ -388,21 +649,27 @@ function HomeTab({
         {ENGINES.map((e) => (
           <Pressable
             key={e.value}
-            onPress={() => { setSelectedEngine(e.value); Haptics.selectionAsync(); }}
+            onPress={() => {
+              setSelectedEngine(e.value);
+              Haptics.selectionAsync();
+            }}
             style={[
               styles.engineChip,
               {
                 backgroundColor:
-                  selectedEngine === e.value ? colors.primary + "22" : colors.card,
+                  selectedEngine === e.value ? colors.primary + "20" : colors.card,
                 borderColor:
-                  selectedEngine === e.value ? colors.primary + "88" : colors.border,
+                  selectedEngine === e.value ? colors.primary + "80" : colors.border,
               },
             ]}
           >
             <Text
               style={[
                 styles.engineChipText,
-                { color: selectedEngine === e.value ? colors.primary : colors.mutedForeground },
+                {
+                  color:
+                    selectedEngine === e.value ? colors.primary : colors.mutedForeground,
+                },
               ]}
             >
               {e.label}
@@ -412,14 +679,16 @@ function HomeTab({
       </View>
 
       <View style={styles.quickRow}>
-        <QuickBtn icon="shield" label="Check Domain" color={colors.watch} onPress={onCheck} colors={colors} />
-        <QuickBtn icon="flag" label="Report Slop" color={colors.warn} onPress={onReport} colors={colors} />
-        <QuickBtn icon="play" label="Demo" color={colors.primary} onPress={onDemo} colors={colors} />
+        <QuickBtn icon="shield" label="Check" color={colors.watch} onPress={onCheck} />
+        <QuickBtn icon="flag" label="Report" color={colors.warn} onPress={onReport} />
+        <QuickBtn icon="play" label="Demo" color={colors.primary} onPress={onDemo} />
       </View>
 
-      <View style={[styles.statsBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={[styles.stats, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.statItem}>
-          <Text style={[styles.statNum, { color: colors.foreground }]}>{totalWarnedDomains}</Text>
+          <Text style={[styles.statNum, { color: colors.foreground }]}>
+            {totalWarnedDomains}
+          </Text>
           <Text style={[styles.statLabel, { color: colors.mutedForeground }]}>warned</Text>
         </View>
         <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
@@ -437,13 +706,11 @@ function QuickBtn({
   label,
   color,
   onPress,
-  colors,
 }: {
   icon: any;
   label: string;
   color: string;
   onPress: () => void;
-  colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
 }) {
   return (
     <Pressable
@@ -453,74 +720,154 @@ function QuickBtn({
       ]}
       onPress={onPress}
     >
-      <Feather name={icon} size={15} color={color} />
+      <Feather name={icon} size={16} color={color} />
       <Text style={[styles.quickBtnLabel, { color }]}>{label}</Text>
     </Pressable>
   );
 }
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
 
+  // Toolbar
   toolbar: {
-    height: 54,
+    height: 52,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 6,
     gap: 4,
   },
-  navBtns: { flexDirection: "row", gap: 2 },
-  navBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 18 },
-  rightBtns: { flexDirection: "row", gap: 2 },
-
+  navBtns: { flexDirection: "row" },
+  navBtn: {
+    width: 34,
+    height: 34,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 17,
+  },
   addressBar: {
     flex: 1,
-    height: 38,
-    borderRadius: 19,
+    height: 36,
+    borderRadius: 18,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 12,
-    gap: 6,
   },
-  lockIcon: {},
   addressInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 13,
     fontFamily: "Inter_400Regular",
-    height: 38,
+    height: 36,
     padding: 0,
   },
-  clearBtn: {
-    width: 20,
-    height: 20,
+  addressDisplay: {
+    flex: 1,
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+  },
+
+  // Progress bar
+  progressTrack: { height: 2 },
+  progressFill: { height: 2 },
+
+  // Warning banner
+  warningBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    gap: 6,
+  },
+  warningText: { fontSize: 11, fontFamily: "Inter_500Medium" },
+  warningBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  warningBtnText: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
+
+  // AI toast
+  aiToast: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  aiToastText: { fontSize: 11, fontFamily: "Inter_500Medium" },
+
+  // WebView container
+  webviewContainer: { flex: 1 },
+
+  // Browser footer
+  footer: {
+    height: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  footerBtn: {
+    flex: 1,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
   },
 
-  progressTrack: { height: 2 },
-  progressFill: { height: 2 },
-
-  banner: {
+  // Blocked domain screen
+  blockedScreen: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 32,
+    gap: 12,
+  },
+  blockedIcon: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 8,
+  },
+  blockedTitle: { fontSize: 20, fontFamily: "Inter_700Bold" },
+  blockedDomain: { fontSize: 14, fontFamily: "Inter_500Medium" },
+  blockedBody: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    textAlign: "center",
+    lineHeight: 20,
+    maxWidth: 280,
+  },
+  blockedActions: { gap: 10, width: "100%", maxWidth: 280, marginTop: 8 },
+  blockedBtnPrimary: {
+    borderRadius: 10,
+    paddingVertical: 13,
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    gap: 6,
+    justifyContent: "center",
+    gap: 8,
   },
-  bannerText: { fontSize: 12, fontFamily: "Inter_500Medium" },
-  bannerBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 4,
+  blockedBtnPrimaryText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  blockedBtnSecondary: {
+    borderRadius: 10,
     borderWidth: 1,
+    paddingVertical: 13,
+    alignItems: "center",
   },
-  bannerBtnText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  blockedBtnSecondaryText: { fontSize: 14, fontFamily: "Inter_500Medium" },
+  blockedBtnText: { paddingVertical: 8, alignItems: "center" },
+  blockedBtnTextLabel: { fontSize: 13, fontFamily: "Inter_500Medium" },
 
+  // Home tab
+  home: { flex: 1 },
   homeContent: {
     paddingHorizontal: 20,
     paddingTop: 48,
     paddingBottom: 40,
-    gap: 20,
+    gap: 18,
     alignItems: "center",
   },
   homeLogo: { alignItems: "center", gap: 8 },
@@ -534,24 +881,27 @@ const styles = StyleSheet.create({
   },
   homeLogoLetter: { fontSize: 26, fontFamily: "Inter_700Bold" },
   homeTitle: { fontSize: 18, fontFamily: "Inter_700Bold" },
-  homeSubtitle: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center" },
-
-  homeSearchBox: {
+  homeSubtitle: {
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+    textAlign: "center",
+  },
+  homeSearch: {
     width: "100%",
-    height: 52,
-    borderRadius: 26,
+    height: 50,
+    borderRadius: 25,
     borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
+    gap: 8,
   },
   homeSearchInput: {
     flex: 1,
     fontSize: 15,
     fontFamily: "Inter_400Regular",
-    height: 52,
+    height: 50,
   },
-
   engineRow: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -565,19 +915,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   engineChipText: { fontSize: 12, fontFamily: "Inter_500Medium" },
-
   quickRow: { flexDirection: "row", gap: 8, width: "100%" },
   quickBtn: {
     flex: 1,
     borderRadius: 10,
     borderWidth: 1,
-    paddingVertical: 11,
+    paddingVertical: 12,
     alignItems: "center",
-    gap: 5,
+    gap: 6,
   },
-  quickBtnLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", textAlign: "center" },
-
-  statsBar: {
+  quickBtnLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  stats: {
     width: "100%",
     flexDirection: "row",
     borderRadius: 10,
