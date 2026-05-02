@@ -1589,7 +1589,7 @@ const styles = StyleSheet.create({
   aiToastText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
 
   // WebView container
-  webviewContainer: { flex: 1 },
+  webviewContainer: { flex: 1, backgroundColor: "#080810" },
 
   // Browser footer
   footer: {

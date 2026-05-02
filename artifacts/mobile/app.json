@@ -11,12 +11,21 @@
     "splash": {
       "image": "./assets/images/icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#09090f"
+      "backgroundColor": "#080810"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "bundleIdentifier": "com.humanwebbrowser.app"
     },
-    "android": {},
+    "android": {
+      "package": "com.humanwebbrowser.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/icon.png",
+        "backgroundColor": "#080810"
+      },
+      "softwareKeyboardLayoutMode": "pan",
+      "backgroundColor": "#080810"
+    },
     "web": {
       "favicon": "./assets/images/icon.png"
     },
@@ -28,7 +37,8 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,
