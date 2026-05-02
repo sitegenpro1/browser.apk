@@ -22,6 +22,7 @@ const BROWSER_MENU: Array<{ label: string; desc: string; icon: any; href: string
   { label: "History", desc: "Pages you've visited", icon: "clock", href: "/history" },
   { label: "Bookmarks", desc: "Saved pages", icon: "bookmark", href: "/bookmarks" },
   { label: "Research Tray", desc: "Saved sources & notes", icon: "folder", href: "/research" },
+  { label: "Password Vault", desc: "Saved credentials, stored on-device", icon: "key", href: "/vault" },
 ];
 
 export default function MoreScreen() {

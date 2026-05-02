@@ -19,6 +19,7 @@ import { BookmarksProvider } from "@/context/BookmarksContext";
 import { HistoryProvider } from "@/context/HistoryContext";
 import { ResearchProvider } from "@/context/ResearchContext";
 import { TabsProvider } from "@/context/TabsContext";
+import { VaultProvider } from "@/context/VaultContext";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -36,6 +37,7 @@ function RootLayoutNav() {
       <Stack.Screen name="bookmarks" options={{ headerShown: false, presentation: "modal" }} />
       <Stack.Screen name="history" options={{ headerShown: false, presentation: "modal" }} />
       <Stack.Screen name="research" options={{ headerShown: false, presentation: "modal" }} />
+      <Stack.Screen name="vault" options={{ title: "Password Vault", headerBackTitle: "More", presentation: "card" }} />
     </Stack>
   );
 }
@@ -65,11 +67,13 @@ export default function RootLayout() {
               <BookmarksProvider>
                 <TabsProvider>
                   <ResearchProvider>
-                    <GestureHandlerRootView>
-                      <KeyboardProvider>
-                        <RootLayoutNav />
-                      </KeyboardProvider>
-                    </GestureHandlerRootView>
+                    <VaultProvider>
+                      <GestureHandlerRootView>
+                        <KeyboardProvider>
+                          <RootLayoutNav />
+                        </KeyboardProvider>
+                      </GestureHandlerRootView>
+                    </VaultProvider>
                   </ResearchProvider>
                 </TabsProvider>
               </BookmarksProvider>

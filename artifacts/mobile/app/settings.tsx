@@ -1,18 +1,41 @@
+import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { Stack } from "expo-router";
-import React, { useState } from "react";
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import React, { useEffect, useState } from "react";
+import {
+  Alert,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SearchEngine, ThemeMode, useApp } from "@/context/AppContext";
+import { useHistory } from "@/context/HistoryContext";
 import { useColors } from "@/hooks/useColors";
 
 export default function SettingsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { settings, updateSettings, resetData } = useApp();
+  const { clearHistory } = useHistory();
   const [resetting, setResetting] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [currentIp, setCurrentIp] = useState<string | null>(null);
+  const [showPremiumModal, setShowPremiumModal] = useState(false);
   const bottomPad = Platform.OS === "web" ? 34 : insets.bottom;
+
+  useEffect(() => {
+    fetch("https://api.ipify.org?format=json")
+      .then((r) => r.json())
+      .then((d) => setCurrentIp(d.ip))
+      .catch(() => setCurrentIp("Unavailable"));
+  }, []);
 
   const engines: Array<{ value: SearchEngine; label: string }> = [
     { value: "google_web", label: "Google Web Mode (udm=14)" },
@@ -39,6 +62,26 @@ export default function SettingsScreen() {
         },
       },
     ]);
+  }
+
+  function confirmClearBrowsing() {
+    Alert.alert(
+      "Clear Browsing Data",
+      "This will delete your full browsing history. Bookmarks and saved data will not be affected.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Clear History",
+          style: "destructive",
+          onPress: async () => {
+            setClearing(true);
+            await clearHistory();
+            setClearing(false);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          },
+        },
+      ]
+    );
   }
 
   return (
@@ -111,7 +154,59 @@ export default function SettingsScreen() {
           ))}
         </OptionGroup>
 
+        {/* ── Privacy ── */}
+        <SectionLabel label="Privacy" colors={colors} />
+        <View style={[styles.group, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          {/* Current IP row */}
+          <View style={styles.ipRow}>
+            <View style={styles.ipLeft}>
+              <Text style={[styles.optionLabel, { color: colors.foreground }]}>Your IP Address</Text>
+              <Text style={[styles.ipValue, { color: colors.mutedForeground }]}>
+                {currentIp ?? "Fetching…"}
+              </Text>
+            </View>
+            <View style={[styles.ipBadge, { backgroundColor: "#FFB02018", borderColor: "#FFB02040" }]}>
+              <Feather name="wifi" size={11} color="#FFB020" />
+              <Text style={[styles.ipBadgeText, { color: "#FFB020" }]}>Visible</Text>
+            </View>
+          </View>
+
+          <Sep colors={colors} indent={0} />
+
+          {/* IP Protection (Premium) */}
+          <Pressable style={styles.optionRow} onPress={() => setShowPremiumModal(true)}>
+            <View style={styles.premiumLeft}>
+              <View style={styles.premiumLabelRow}>
+                <Text style={[styles.optionLabel, { color: colors.foreground, flex: 0 }]}>IP Protection</Text>
+                <View style={styles.premiumBadge}>
+                  <Feather name="star" size={9} color="#FFB020" />
+                  <Text style={styles.premiumBadgeText}>PREMIUM</Text>
+                </View>
+              </View>
+              <Text style={[styles.optionDesc, { color: colors.mutedForeground }]}>
+                Route traffic through a private relay
+              </Text>
+            </View>
+            <Feather name="lock" size={16} color={colors.mutedForeground} />
+          </Pressable>
+        </View>
+
+        {/* ── Data ── */}
         <SectionLabel label="Data" colors={colors} />
+        <Pressable
+          style={({ pressed }) => [
+            styles.actionBtn,
+            { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed || clearing ? 0.7 : 1 },
+          ]}
+          onPress={confirmClearBrowsing}
+          disabled={clearing}
+        >
+          <Feather name="trash" size={15} color={colors.warn} />
+          <Text style={[styles.actionBtnText, { color: colors.warn }]}>
+            {clearing ? "Clearing…" : "Clear Browsing History"}
+          </Text>
+        </Pressable>
+
         <Pressable
           style={({ pressed }) => [
             styles.dangerBtn,
@@ -125,6 +220,39 @@ export default function SettingsScreen() {
           </Text>
         </Pressable>
       </ScrollView>
+
+      {/* Premium Modal */}
+      <Modal
+        visible={showPremiumModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPremiumModal(false)}
+      >
+        <View style={styles.premModalOverlay}>
+          <View style={[styles.premModal, { backgroundColor: colors.toolbar, borderColor: colors.border }]}>
+            <View style={[styles.premIconWrap, { backgroundColor: "#FFB02018" }]}>
+              <Feather name="shield" size={28} color="#FFB020" />
+            </View>
+            <Text style={[styles.premTitle, { color: colors.foreground }]}>IP Protection</Text>
+            <View style={[styles.premBadgeRow]}>
+              <View style={[styles.premBadge2, { backgroundColor: "#FFB02018", borderColor: "#FFB02040" }]}>
+                <Feather name="star" size={10} color="#FFB020" />
+                <Text style={[styles.premBadge2Text, { color: "#FFB020" }]}>PREMIUM FEATURE</Text>
+              </View>
+            </View>
+            <Text style={[styles.premBody, { color: colors.mutedForeground }]}>
+              When activated, all your browsing traffic is routed through a private relay server — websites will see the relay's IP instead of yours.{"\n\n"}
+              This feature is available on the premium plan. Early access members get it free for life.
+            </Text>
+            <Pressable
+              style={[styles.premBtn, { backgroundColor: "#FFB020" }]}
+              onPress={() => setShowPremiumModal(false)}
+            >
+              <Text style={styles.premBtnText}>Got it</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </>
   );
 }
@@ -183,6 +311,53 @@ const styles = StyleSheet.create({
   toggleRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 12, gap: 12 },
   toggleText: { flex: 1, gap: 2 },
   sep: { height: StyleSheet.hairlineWidth },
+
+  // IP rows
+  ipRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 13, gap: 10 },
+  ipLeft: { flex: 1, gap: 2 },
+  ipValue: { fontSize: 13, fontFamily: "Inter_600SemiBold", letterSpacing: 0.5 },
+  ipBadge: {
+    flexDirection: "row", alignItems: "center", gap: 4,
+    paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1,
+  },
+  ipBadgeText: { fontSize: 10, fontFamily: "Inter_700Bold" },
+
+  // Premium row
+  premiumLeft: { flex: 1, gap: 3 },
+  premiumLabelRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  premiumBadge: {
+    flexDirection: "row", alignItems: "center", gap: 3,
+    backgroundColor: "#FFB02018", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2,
+  },
+  premiumBadgeText: { fontSize: 9, fontFamily: "Inter_700Bold", color: "#FFB020" },
+
+  // Action buttons
+  actionBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+    borderRadius: 10, borderWidth: 1, paddingVertical: 14,
+  },
+  actionBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   dangerBtn: { borderRadius: 10, borderWidth: 1, paddingVertical: 14, alignItems: "center" },
   dangerBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+
+  // Premium modal
+  premModalOverlay: {
+    flex: 1, backgroundColor: "rgba(0,0,0,0.72)",
+    alignItems: "center", justifyContent: "center", padding: 28,
+  },
+  premModal: {
+    width: "100%", maxWidth: 360, borderRadius: 20, borderWidth: 1,
+    padding: 24, alignItems: "center", gap: 12,
+  },
+  premIconWrap: { width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center", marginBottom: 4 },
+  premTitle: { fontSize: 18, fontFamily: "Inter_700Bold", textAlign: "center" },
+  premBadgeRow: { flexDirection: "row" },
+  premBadge2: {
+    flexDirection: "row", alignItems: "center", gap: 4,
+    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: 1,
+  },
+  premBadge2Text: { fontSize: 11, fontFamily: "Inter_700Bold" },
+  premBody: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 20 },
+  premBtn: { borderRadius: 12, paddingVertical: 13, paddingHorizontal: 40, marginTop: 4 },
+  premBtnText: { fontSize: 14, fontFamily: "Inter_700Bold", color: "#000" },
 });
