@@ -38,6 +38,7 @@ function RootLayoutNav() {
       <Stack.Screen name="history" options={{ headerShown: false, presentation: "modal" }} />
       <Stack.Screen name="research" options={{ headerShown: false, presentation: "modal" }} />
       <Stack.Screen name="vault" options={{ title: "Password Vault", headerBackTitle: "More", presentation: "card" }} />
+      <Stack.Screen name="privacy" options={{ title: "Privacy Policy", headerBackTitle: "More", presentation: "card" }} />
     </Stack>
   );
 }

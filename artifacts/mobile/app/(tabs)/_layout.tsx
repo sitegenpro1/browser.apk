@@ -5,6 +5,7 @@ import { Icon, Label, NativeTabs } from "expo-router/unstable-native-tabs";
 import { SymbolView } from "expo-symbols";
 import React from "react";
 import { Platform, StyleSheet, View, useColorScheme } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 
@@ -38,9 +39,14 @@ function NativeTabLayout() {
 function ClassicTabLayout() {
   const colors = useColors();
   const colorScheme = useColorScheme();
+  const insets = useSafeAreaInsets();
   const isDark = colorScheme === "dark";
   const isIOS = Platform.OS === "ios";
+  const isAndroid = Platform.OS === "android";
   const isWeb = Platform.OS === "web";
+
+  const baseHeight = isWeb ? 62 : 58;
+  const tabBarHeight = baseHeight + (isAndroid ? insets.bottom : 0);
 
   return (
     <Tabs
@@ -49,12 +55,13 @@ function ClassicTabLayout() {
         tabBarInactiveTintColor: colors.mutedForeground,
         headerShown: false,
         tabBarStyle: {
-          position: "absolute",
+          ...(isIOS ? { position: "absolute" as const } : {}),
           backgroundColor: isIOS ? "transparent" : colors.toolbar,
           borderTopWidth: 1,
           borderTopColor: colors.border,
           elevation: 8,
-          height: isWeb ? 62 : 58,
+          height: tabBarHeight,
+          paddingBottom: isAndroid ? insets.bottom : 0,
         },
         tabBarBackground: () =>
           isIOS ? (

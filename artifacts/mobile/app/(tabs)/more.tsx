@@ -16,6 +16,7 @@ const MENU: Array<{ label: string; desc: string; icon: any; href: string }> = [
   { label: "Demo", desc: "See the full product story", icon: "play-circle", href: "/demo" },
   { label: "Waitlist & Pricing", desc: "Join for early access", icon: "star", href: "/waitlist" },
   { label: "About & Manifesto", desc: "Why the human web matters", icon: "info", href: "/about" },
+  { label: "Privacy Policy", desc: "How we handle your data", icon: "shield", href: "/privacy" },
 ];
 
 const BROWSER_MENU: Array<{ label: string; desc: string; icon: any; href: string; color?: string }> = [
