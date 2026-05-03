@@ -33,6 +33,15 @@ type Props = {
   onTextSelection?: (text: string) => void;
   onScrollAtTop?: (atTop: boolean) => void;
   onPullGesture?: (type: string, dy: number) => void;
+  onPopupBlocked?: () => void;
+  onDownloadRequest?: (url: string, filename: string) => void;
+  onPermissionRequest?: (req: {
+    origin: string;
+    resources: string[];
+    grant: () => void;
+    deny: () => void;
+  }) => void;
+  popupBlockEnabled?: boolean;
 };
 
 const BLOCKED_SCHEMES = ["javascript:", "data:", "file:", "intent:", "vbscript:", "blob:"];
@@ -488,6 +497,70 @@ const PULL_DETECT_SCRIPT = `(function(){
   },{passive:true});
 })();true;`;
 
+// ─── Popup blocker script ─────────────────────────────────────────────────────
+// Blocks window.open() popups — the primary source of popup ads.
+const POPUP_BLOCK_SCRIPT = `(function(){
+  if(window.__hwb_popup_init)return;
+  window.__hwb_popup_init=true;
+  window.open=function(){
+    try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'popup_blocked'}));}catch(e){}
+    return null;
+  };
+})();true;`;
+
+// ─── Download link detection script ──────────────────────────────────────────
+// Intercepts clicks on <a download> links and known file-type links.
+const DOWNLOAD_DETECT_SCRIPT = `(function(){
+  if(window.__hwb_dl_init)return;
+  window.__hwb_dl_init=true;
+  var exts=['.pdf','.zip','.apk','.ipa','.mp3','.mp4','.avi','.mov','.mkv','.doc','.docx','.xls','.xlsx','.ppt','.pptx','.csv','.rar','.7z','.tar','.gz','.epub','.wav','.ogg','.flac','.exe','.dmg','.deb'];
+  document.addEventListener('click',function(e){
+    var el=e.target;
+    for(var i=0;i<8&&el;i++){
+      if(el.tagName==='A'){
+        var href=el.href||'';
+        var dl=el.getAttribute('download')||'';
+        if(!href)break;
+        var lower=href.toLowerCase().split('?')[0];
+        if(dl||exts.some(function(x){return lower.endsWith(x);})){
+          e.preventDefault();
+          e.stopPropagation();
+          try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:'download',url:href,filename:dl||''}));}catch(err){}
+        }
+        break;
+      }
+      el=el.parentElement;
+    }
+  },true);
+})();true;`;
+
+// ─── Download URL helpers ─────────────────────────────────────────────────────
+const DOWNLOAD_EXTENSIONS = [
+  "pdf","zip","apk","ipa","mp3","mp4","avi","mov","mkv",
+  "doc","docx","xls","xlsx","ppt","pptx","csv",
+  "rar","7z","tar","gz","bz2","epub","wav","ogg","flac",
+  "exe","dmg","deb","rpm","msi",
+];
+
+function isDownloadUrl(url: string): boolean {
+  try {
+    const pathname = new URL(url).pathname.toLowerCase().split("?")[0];
+    return DOWNLOAD_EXTENSIONS.some((ext) => pathname.endsWith("." + ext));
+  } catch {
+    return false;
+  }
+}
+
+function getFilenameFromUrl(url: string): string {
+  try {
+    const pathname = decodeURIComponent(new URL(url).pathname);
+    const parts = pathname.split("/").filter(Boolean);
+    return parts[parts.length - 1] || "download";
+  } catch {
+    return "download";
+  }
+}
+
 // ─── URL classifiers ──────────────────────────────────────────────────────────
 function isGoogleSearch(url: string): boolean {
   return /^https?:\/\/(?:www\.)?google\.[a-z.]+\/search/i.test(url);
@@ -527,9 +600,15 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     onTextSelection,
     onScrollAtTop,
     onPullGesture,
+    onPopupBlocked,
+    onDownloadRequest,
+    onPermissionRequest,
+    popupBlockEnabled,
   } = props;
 
   const webViewRef = useRef<WebView>(null);
+  const popupBlockEnabledRef = useRef(popupBlockEnabled);
+  popupBlockEnabledRef.current = popupBlockEnabled;
   const [hasError, setHasError] = useState(false);
   const [errorInfo, setErrorInfo] = useState<BrowserError | null>(null);
   const currentUrlRef = useRef(url);
@@ -582,6 +661,14 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
 
     // Pull-to-refresh gesture detection
     webViewRef.current?.injectJavaScript(PULL_DETECT_SCRIPT);
+
+    // Popup blocker
+    if (popupBlockEnabledRef.current) {
+      webViewRef.current?.injectJavaScript(POPUP_BLOCK_SCRIPT);
+    }
+
+    // Download link interception
+    webViewRef.current?.injectJavaScript(DOWNLOAD_DETECT_SCRIPT);
   }
 
   function handleNavChange(state: WebViewNavigation) {
@@ -616,6 +703,12 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
         onScrollAtTop?.(Boolean(data.atTop));
       } else if (data.type === "pull" || data.type === "pull_end" || data.type === "pull_cancel") {
         onPullGesture?.(String(data.type), Number(data.dy || 0));
+      } else if (data.type === "popup_blocked") {
+        onPopupBlocked?.();
+      } else if (data.type === "download") {
+        const dlUrl = String(data.url ?? "");
+        const dlFilename = String(data.filename ?? "");
+        if (dlUrl) onDownloadRequest?.(dlUrl, dlFilename);
       }
     } catch {}
   }
@@ -627,6 +720,12 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     // Block dangerous schemes
     for (const scheme of BLOCKED_SCHEMES) {
       if (lower.startsWith(scheme)) return false;
+    }
+
+    // Intercept download URLs — hand off to download manager
+    if (isDownloadUrl(reqUrl)) {
+      onDownloadRequest?.(reqUrl, getFilenameFromUrl(reqUrl));
+      return false;
     }
 
     if (isGoogleSearch(reqUrl)) {
@@ -703,6 +802,16 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
       }}
       onShouldStartLoadWithRequest={handleShouldStartLoad}
       onMessage={handleMessage}
+      // @ts-expect-error — onPermissionRequest exists on Android WebView but is absent from community types
+      onPermissionRequest={(event: any) => {
+        const ne = event.nativeEvent ?? {};
+        onPermissionRequest?.({
+          origin: ne.origin ?? "unknown",
+          resources: ne.resources ?? [],
+          grant: () => { try { ne.grant?.(ne.resources ?? []); } catch {} },
+          deny: () => { try { ne.deny?.(); } catch {} },
+        });
+      }}
       style={styles.webview}
       userAgent="Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
       startInLoadingState

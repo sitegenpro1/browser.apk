@@ -4,6 +4,7 @@ import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   Animated,
   Keyboard,
   Linking,
@@ -25,6 +26,8 @@ import { useBookmarks } from "@/context/BookmarksContext";
 import { useHistory } from "@/context/HistoryContext";
 import { useResearch } from "@/context/ResearchContext";
 import { useTabs } from "@/context/TabsContext";
+import { useDownloads } from "@/context/DownloadContext";
+import { useSafety } from "@/context/SafetyContext";
 import { type SearchEngine, buildSearchUrl } from "@/lib/buildSearchUrl";
 import { isLikelyUrl, normalizeDomain } from "@/lib/normalizeDomain";
 import { useColors } from "@/hooks/useColors";
@@ -700,6 +703,12 @@ export default function BrowserScreen() {
   const [aiToast, setAiToast] = useState<{ success: boolean } | null>(null);
   const [bingWarningUrl, setBingWarningUrl] = useState<string | null>(null);
 
+  // ─ safety & downloads ─
+  const { safetySettings, pendingPermission, setPendingPermission, incrementPopupsBlocked } = useSafety();
+  const { startDownload, activeCount: downloadActiveCount } = useDownloads();
+  const [popupToast, setPopupToast] = useState(false);
+  const [downloadToast, setDownloadToast] = useState<string | null>(null);
+
   // ─ refs ─
   const browserRef = useRef<BrowserViewHandle>(null);
   const addressRef = useRef<TextInput>(null);
@@ -754,6 +763,49 @@ export default function BrowserScreen() {
     const t = setTimeout(() => setAiToast(null), 3500);
     return () => clearTimeout(t);
   }, [aiToast]);
+
+  // ─ popup toast dismiss ─
+  useEffect(() => {
+    if (!popupToast) return;
+    const t = setTimeout(() => setPopupToast(false), 2500);
+    return () => clearTimeout(t);
+  }, [popupToast]);
+
+  // ─ download toast dismiss ─
+  useEffect(() => {
+    if (!downloadToast) return;
+    const t = setTimeout(() => setDownloadToast(null), 3000);
+    return () => clearTimeout(t);
+  }, [downloadToast]);
+
+  // ─ permission request dialog ─
+  useEffect(() => {
+    if (!pendingPermission) return;
+    const domain = pendingPermission.origin;
+    const readable = pendingPermission.resources
+      .map((r) =>
+        r.includes("AUDIO") ? "Microphone"
+        : r.includes("VIDEO") ? "Camera"
+        : r.includes("LOCATION") ? "Location"
+        : r
+      )
+      .join(", ");
+    Alert.alert(
+      "Permission Request",
+      `${domain} is requesting: ${readable || "device permissions"}`,
+      [
+        {
+          text: "Deny",
+          style: "destructive",
+          onPress: () => { pendingPermission.deny(); setPendingPermission(null); },
+        },
+        {
+          text: "Allow",
+          onPress: () => { pendingPermission.grant(); setPendingPermission(null); },
+        },
+      ]
+    );
+  }, [pendingPermission]);
 
   // ─ navigate ─
   const navigate = useCallback(
@@ -866,6 +918,32 @@ export default function BrowserScreen() {
   function handleAiHideResult(success: boolean) {
     setAiToast({ success });
     if (success) incrementAiHiddenCount();
+  }
+
+  function handlePopupBlocked() {
+    incrementPopupsBlocked();
+    setPopupToast(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }
+
+  function handleDownloadRequest(url: string, filename: string) {
+    startDownload(url, filename);
+    const name = filename || url.split("/").pop() || "file";
+    setDownloadToast(name.length > 40 ? name.slice(0, 40) + "\u2026" : name);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  }
+
+  function handlePermissionRequest(req: {
+    origin: string;
+    resources: string[];
+    grant: () => void;
+    deny: () => void;
+  }) {
+    if (!safetySettings.permissionGuardEnabled) {
+      req.grant();
+      return;
+    }
+    setPendingPermission(req);
   }
 
   function handleWebViewMessage(data: any) {
@@ -1089,9 +1167,9 @@ export default function BrowserScreen() {
         >
           {!isEditingAddress && activeUrl ? (
             <Feather
-              name={isHttps ? "lock" : "globe"}
+              name={isHttps ? "lock" : "alert-circle"}
               size={11}
-              color={isHttps ? colors.clean : colors.mutedForeground}
+              color={isHttps ? colors.clean : (safetySettings.httpsWarningEnabled ? colors.warn : colors.mutedForeground)}
               style={{ marginRight: 4 }}
             />
           ) : null}
@@ -1220,6 +1298,27 @@ export default function BrowserScreen() {
         </View>
       )}
 
+      {/* ── Popup blocked toast ── */}
+      {popupToast && (
+        <View style={[styles.aiToast, { backgroundColor: "#7B5CFF18" }]}>
+          <Feather name="shield-off" size={11} color="#7B5CFF" />
+          <Text style={[styles.aiToastText, { color: "#7B5CFF" }]}>Popup blocked</Text>
+        </View>
+      )}
+
+      {/* ── Download started toast ── */}
+      {downloadToast && (
+        <Pressable
+          style={[styles.aiToast, { backgroundColor: colors.clean + "18" }]}
+          onPress={() => router.push("/downloads")}
+        >
+          <Feather name="download" size={11} color={colors.clean} />
+          <Text style={[styles.aiToastText, { color: colors.clean }]} numberOfLines={1}>
+            Downloading: {downloadToast}
+          </Text>
+        </Pressable>
+      )}
+
       {/* ── Find bar ── */}
       {showFindBar && (
         <FindBar
@@ -1302,6 +1401,10 @@ export default function BrowserScreen() {
             onAiHideResult={handleAiHideResult}
             onTextSelection={handleTextSelection}
             onPullGesture={handlePullGesture}
+            onPopupBlocked={handlePopupBlocked}
+            onDownloadRequest={handleDownloadRequest}
+            onPermissionRequest={handlePermissionRequest}
+            popupBlockEnabled={safetySettings.popupBlockEnabled}
           />
         </View>
       )}
@@ -1333,7 +1436,8 @@ export default function BrowserScreen() {
           />
           <FooterBtn
             icon="more-horizontal"
-            color={colors.foreground}
+            color={downloadActiveCount > 0 ? colors.primary : colors.foreground}
+            badge={downloadActiveCount > 0 ? downloadActiveCount : undefined}
             onPress={() => { setShowSheet(true); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
           />
         </View>

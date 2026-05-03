@@ -6,11 +6,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useApp } from "@/context/AppContext";
 import { useBookmarks } from "@/context/BookmarksContext";
+import { useDownloads } from "@/context/DownloadContext";
 import { useHistory } from "@/context/HistoryContext";
 import { useResearch } from "@/context/ResearchContext";
 import { useColors } from "@/hooks/useColors";
 
 const MENU: Array<{ label: string; desc: string; icon: any; href: string }> = [
+  { label: "Safety & Privacy", desc: "App lock, popup blocker, permissions", icon: "shield", href: "/safety" },
   { label: "Settings", desc: "Engine, strict mode, theme", icon: "settings", href: "/settings" },
   { label: "Export / Import Data", desc: "Backup or restore all your data", icon: "download", href: "/data-export" },
   { label: "Demo", desc: "See the full product story", icon: "play-circle", href: "/demo" },
@@ -23,6 +25,7 @@ const BROWSER_MENU: Array<{ label: string; desc: string; icon: any; href: string
   { label: "History", desc: "Pages you've visited", icon: "clock", href: "/history" },
   { label: "Bookmarks", desc: "Saved pages", icon: "bookmark", href: "/bookmarks" },
   { label: "Research Tray", desc: "Saved sources & notes", icon: "folder", href: "/research" },
+  { label: "Downloads", desc: "Files you've downloaded", icon: "download-cloud", href: "/downloads" },
   { label: "Password Vault", desc: "Saved credentials, stored on-device", icon: "key", href: "/vault" },
 ];
 
@@ -32,6 +35,7 @@ export default function MoreScreen() {
   const router = useRouter();
   const { totalWarnedDomains, reports, aiHiddenCount } = useApp();
   const { bookmarks } = useBookmarks();
+  const { downloads } = useDownloads();
   const { history, isPrivateMode } = useHistory();
   const { sources } = useResearch();
 
@@ -42,6 +46,7 @@ export default function MoreScreen() {
     "/history": history.length,
     "/bookmarks": bookmarks.length,
     "/research": sources.length,
+    "/downloads": downloads.length,
   };
 
   return (

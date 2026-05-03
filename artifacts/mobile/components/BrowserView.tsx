@@ -32,6 +32,15 @@ type Props = {
   onTextSelection?: (text: string) => void;
   onScrollAtTop?: (atTop: boolean) => void;
   onPullGesture?: (type: string, dy: number) => void;
+  onPopupBlocked?: () => void;
+  onDownloadRequest?: (url: string, filename: string) => void;
+  onPermissionRequest?: (req: {
+    origin: string;
+    resources: string[];
+    grant: () => void;
+    deny: () => void;
+  }) => void;
+  popupBlockEnabled?: boolean;
 };
 
 // Web platform stub — real browsing runs on Android via react-native-webview.
