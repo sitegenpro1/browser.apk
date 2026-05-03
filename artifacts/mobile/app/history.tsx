@@ -47,10 +47,18 @@ export default function HistoryScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { history, clearHistory, removeHistoryEntry, isPrivateMode, togglePrivateMode } = useHistory();
+  const { history, clearHistory, removeHistoryEntry, isPrivateMode, togglePrivateMode, setPendingNavUrl } = useHistory();
 
-  const groups = useMemo(() => groupByDate(history), [history]);
+  const groups = useMemo(
+    () => (isPrivateMode ? [] : groupByDate(history)),
+    [history, isPrivateMode]
+  );
   const topPad = Platform.OS === "web" ? 0 : insets.top;
+
+  function handleEntryPress(entry: HistoryEntry) {
+    setPendingNavUrl(entry.url);
+    router.back();
+  }
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background, paddingTop: topPad }]}>
@@ -58,7 +66,7 @@ export default function HistoryScreen() {
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Text style={[styles.title, { color: colors.foreground }]}>History</Text>
         <View style={styles.headerActions}>
-          {history.length > 0 && (
+          {history.length > 0 && !isPrivateMode && (
             <Pressable
               style={({ pressed }) => [styles.headerBtn, { opacity: pressed ? 0.6 : 1 }]}
               onPress={clearHistory}
@@ -126,7 +134,11 @@ export default function HistoryScreen() {
               <View style={[styles.groupItems, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 {group.entries.map((entry, i) => (
                   <React.Fragment key={entry.id}>
-                    <View style={styles.row}>
+                    <Pressable
+                      style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
+                      onPress={() => handleEntryPress(entry)}
+                      android_ripple={{ color: colors.primary + "18" }}
+                    >
                       <View style={[styles.iconWrap, { backgroundColor: colors.toolbar }]}>
                         <Feather name="globe" size={13} color={colors.mutedForeground} />
                       </View>
@@ -139,13 +151,13 @@ export default function HistoryScreen() {
                         </Text>
                       </View>
                       <Pressable
-                        onPress={() => removeHistoryEntry(entry.id)}
+                        onPress={(e) => { e.stopPropagation(); removeHistoryEntry(entry.id); }}
                         hitSlop={8}
-                        style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
+                        style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1, padding: 4 })}
                       >
                         <Feather name="x" size={14} color={colors.mutedForeground} />
                       </Pressable>
-                    </View>
+                    </Pressable>
                     {i < group.entries.length - 1 && (
                       <View style={[styles.sep, { backgroundColor: colors.border }]} />
                     )}

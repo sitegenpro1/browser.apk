@@ -20,6 +20,8 @@ type HistoryContextValue = {
   isPrivateMode: boolean;
   togglePrivateMode: () => void;
   importHistory: (data: HistoryEntry[]) => void;
+  pendingNavUrl: string | null;
+  setPendingNavUrl: (url: string | null) => void;
 };
 
 const HistoryContext = createContext<HistoryContextValue | null>(null);
@@ -30,6 +32,8 @@ const MAX_ENTRIES = 500;
 export function HistoryProvider({ children }: { children: React.ReactNode }) {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [isPrivateMode, setIsPrivateMode] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [pendingNavUrl, setPendingNavUrl] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -38,12 +42,13 @@ export function HistoryProvider({ children }: { children: React.ReactNode }) {
     ]).then(([h, priv]) => {
       setHistory(Array.isArray(h) ? h : []);
       setIsPrivateMode(Boolean(priv));
+      setLoaded(true);
     });
   }, []);
 
   const addHistoryEntry = useCallback(
     (url: string, title: string) => {
-      if (isPrivateMode || !url) return;
+      if (!loaded || isPrivateMode || !url) return;
       const domain = normalizeDomain(url) ?? "";
       const entry: HistoryEntry = {
         id: generateId(),
@@ -53,7 +58,6 @@ export function HistoryProvider({ children }: { children: React.ReactNode }) {
         visitedAt: new Date().toISOString(),
       };
       setHistory((prev) => {
-        // Deduplicate consecutive same-URL entries
         if (prev.length > 0 && prev[0].url === url) return prev;
         const trimmed = prev.slice(0, MAX_ENTRIES - 1);
         const next = [entry, ...trimmed];
@@ -61,7 +65,7 @@ export function HistoryProvider({ children }: { children: React.ReactNode }) {
         return next;
       });
     },
-    [isPrivateMode]
+    [loaded, isPrivateMode]
   );
 
   const clearHistory = useCallback(() => {
@@ -93,7 +97,17 @@ export function HistoryProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <HistoryContext.Provider
-      value={{ history, addHistoryEntry, clearHistory, removeHistoryEntry, isPrivateMode, togglePrivateMode, importHistory }}
+      value={{
+        history,
+        addHistoryEntry,
+        clearHistory,
+        removeHistoryEntry,
+        isPrivateMode,
+        togglePrivateMode,
+        importHistory,
+        pendingNavUrl,
+        setPendingNavUrl,
+      }}
     >
       {children}
     </HistoryContext.Provider>

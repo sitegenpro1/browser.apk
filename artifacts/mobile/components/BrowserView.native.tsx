@@ -32,6 +32,7 @@ type Props = {
   onAiHideResult?: (success: boolean) => void;
   onTextSelection?: (text: string) => void;
   onScrollAtTop?: (atTop: boolean) => void;
+  onPullGesture?: (type: string, dy: number) => void;
 };
 
 const BLOCKED_SCHEMES = ["javascript:", "data:", "file:", "intent:", "vbscript:", "blob:"];
@@ -442,7 +443,6 @@ true;
 
 // ─── Scroll position tracking script ─────────────────────────────────────────
 // Posts {type:'scrolltop',atTop:bool} when scroll crosses the top boundary.
-// Used by the parent to enable/disable pull-to-refresh.
 const SCROLL_TRACK_SCRIPT = `(function(){
   if(window.__hwb_scroll_track)return;
   window.__hwb_scroll_track=true;
@@ -454,6 +454,37 @@ const SCROLL_TRACK_SCRIPT = `(function(){
   window.addEventListener('scroll',function(){
     var now=window.scrollY<=8;
     if(now!==lastAtTop){lastAtTop=now;report(now);}
+  },{passive:true});
+})();true;`;
+
+// ─── Pull-to-refresh gesture detection script ─────────────────────────────────
+// Detects deliberate downward pull at the top of the page.
+// Sends {type:'pull',dy:N}, {type:'pull_end'}, {type:'pull_cancel'} messages.
+// Only activates when scrollY <= 2 and touch is moving downward.
+const PULL_DETECT_SCRIPT = `(function(){
+  if(window.__hwb_pull_init)return;
+  window.__hwb_pull_init=true;
+  var startY=0,lastDy=-1,tracking=false;
+  function send(type,dy){
+    try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify({type:type,dy:dy||0}));}catch(e){}
+  }
+  document.addEventListener('touchstart',function(e){
+    if(window.scrollY<=2&&e.touches.length===1){
+      startY=e.touches[0].clientY;lastDy=-1;tracking=true;
+    }else{tracking=false;}
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){
+    if(!tracking||e.touches.length!==1)return;
+    if(window.scrollY>2){tracking=false;send('pull_cancel',0);return;}
+    var dy=e.touches[0].clientY-startY;
+    if(dy<=0){tracking=false;send('pull_cancel',0);return;}
+    if(Math.abs(dy-lastDy)>=3){lastDy=dy;send('pull',dy);}
+  },{passive:true});
+  document.addEventListener('touchend',function(){
+    if(tracking){tracking=false;send('pull_end',0);}
+  },{passive:true});
+  document.addEventListener('touchcancel',function(){
+    if(tracking){tracking=false;send('pull_cancel',0);}
   },{passive:true});
 })();true;`;
 
@@ -495,6 +526,7 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     onTitleChange,
     onTextSelection,
     onScrollAtTop,
+    onPullGesture,
   } = props;
 
   const webViewRef = useRef<WebView>(null);
@@ -545,8 +577,11 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     // Text selection listener
     webViewRef.current?.injectJavaScript(TEXT_SELECTION_SCRIPT);
 
-    // Scroll position tracking (for pull-to-refresh)
+    // Scroll position tracking
     webViewRef.current?.injectJavaScript(SCROLL_TRACK_SCRIPT);
+
+    // Pull-to-refresh gesture detection
+    webViewRef.current?.injectJavaScript(PULL_DETECT_SCRIPT);
   }
 
   function handleNavChange(state: WebViewNavigation) {
@@ -579,6 +614,8 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
         onTextSelection?.(String(data.text ?? ""));
       } else if (data.type === "scrolltop") {
         onScrollAtTop?.(Boolean(data.atTop));
+      } else if (data.type === "pull" || data.type === "pull_end" || data.type === "pull_cancel") {
+        onPullGesture?.(String(data.type), Number(data.dy || 0));
       }
     } catch {}
   }
@@ -670,7 +707,7 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
       userAgent="Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
       startInLoadingState
       renderLoading={() => <View style={styles.loadingPlaceholder} />}
-      android_layerType="hardware"
+      androidLayerType="hardware"
     />
   );
 });

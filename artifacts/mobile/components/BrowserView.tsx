@@ -31,6 +31,7 @@ type Props = {
   onAiHideResult?: (success: boolean) => void;
   onTextSelection?: (text: string) => void;
   onScrollAtTop?: (atTop: boolean) => void;
+  onPullGesture?: (type: string, dy: number) => void;
 };
 
 // Web platform stub — real browsing runs on Android via react-native-webview.

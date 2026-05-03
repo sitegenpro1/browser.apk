@@ -4,12 +4,12 @@ import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Animated,
   Keyboard,
   Linking,
   Modal,
   Platform,
   Pressable,
-  RefreshControl,
   ScrollView,
   Share,
   StyleSheet,
@@ -248,7 +248,7 @@ function ActionsSheet({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={sheetStyles.overlay} onPress={onClose}>
         <Pressable
-          style={[sheetStyles.sheet, { backgroundColor: colors.card, paddingBottom: insets.bottom + 8 }]}
+          style={[sheetStyles.sheet, { backgroundColor: colors.card }]}
           onPress={() => {}}
         >
           <View style={[sheetStyles.handle, { backgroundColor: colors.border }]} />
@@ -260,24 +260,30 @@ function ActionsSheet({
               </Text>
             </View>
           ) : null}
-          {sections.map((section, si) => (
-            <View key={si} style={si > 0 ? [sheetStyles.section, { borderTopColor: colors.border }] : undefined}>
-              {section.map((action) => (
-                <Pressable
-                  key={action.label}
-                  style={({ pressed }) => [sheetStyles.row, { opacity: pressed ? 0.6 : 1 }]}
-                  onPress={action.onPress}
-                >
-                  <View style={[sheetStyles.rowIcon, { backgroundColor: (action.color ?? colors.foreground) + "15" }]}>
-                    <Feather name={action.icon as any} size={16} color={action.color ?? colors.foreground} />
-                  </View>
-                  <Text style={[sheetStyles.rowLabel, { color: action.color ?? colors.foreground }]}>
-                    {action.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          ))}
+          <ScrollView
+            bounces={false}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ paddingBottom: insets.bottom + 8 }}
+          >
+            {sections.map((section, si) => (
+              <View key={si} style={si > 0 ? [sheetStyles.section, { borderTopColor: colors.border }] : undefined}>
+                {section.map((action) => (
+                  <Pressable
+                    key={action.label}
+                    style={({ pressed }) => [sheetStyles.row, { opacity: pressed ? 0.6 : 1 }]}
+                    onPress={action.onPress}
+                  >
+                    <View style={[sheetStyles.rowIcon, { backgroundColor: (action.color ?? colors.foreground) + "15" }]}>
+                      <Feather name={action.icon as any} size={16} color={action.color ?? colors.foreground} />
+                    </View>
+                    <Text style={[sheetStyles.rowLabel, { color: action.color ?? colors.foreground }]}>
+                      {action.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ))}
+          </ScrollView>
         </Pressable>
       </Pressable>
     </Modal>
@@ -286,7 +292,7 @@ function ActionsSheet({
 
 const sheetStyles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.72)", justifyContent: "flex-end" },
-  sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 10 },
+  sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 10, maxHeight: "76%" },
   handle: { width: 40, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 10 },
   urlRow: {
     flexDirection: "row",
@@ -656,7 +662,7 @@ export default function BrowserScreen() {
   } = useApp();
   const { tabs, activeTab, createTab, updateTab } = useTabs();
   const { addBookmark, removeBookmarkByUrl, isBookmarked } = useBookmarks();
-  const { addHistoryEntry, isPrivateMode } = useHistory();
+  const { addHistoryEntry, isPrivateMode, pendingNavUrl, setPendingNavUrl } = useHistory();
   const { addSource } = useResearch();
 
   // ─ browser state ─
@@ -684,8 +690,9 @@ export default function BrowserScreen() {
   const [showSelectionSheet, setShowSelectionSheet] = useState(false);
 
   // ─ pull to refresh state ─
-  const [isAtScrollTop, setIsAtScrollTop] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const pullProgress = useRef(new Animated.Value(0)).current;
+  const pullHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ─ domain safety state ─
   const [warningDismissed, setWarningDismissed] = useState(false);
@@ -697,8 +704,6 @@ export default function BrowserScreen() {
   const browserRef = useRef<BrowserViewHandle>(null);
   const addressRef = useRef<TextInput>(null);
   const prevTabIdRef = useRef(activeTab.id);
-  const scrollTopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   // ─ derived ─
   const isHome = !activeUrl;
   const isHttps = activeUrl.startsWith("https");
@@ -736,12 +741,9 @@ export default function BrowserScreen() {
       setSelectedText("");
       setCanGoBack(false);
       setCanGoForward(false);
-      setIsAtScrollTop(false);
       setIsRefreshing(false);
-      if (scrollTopTimerRef.current) {
-        clearTimeout(scrollTopTimerRef.current);
-        scrollTopTimerRef.current = null;
-      }
+      if (pullHoldTimer.current) { clearTimeout(pullHoldTimer.current); pullHoldTimer.current = null; }
+      Animated.spring(pullProgress, { toValue: 0, useNativeDriver: true, friction: 8 }).start();
       if (url) setLoadKey((k) => k + 1);
     }
   }, [activeTab.id]);
@@ -779,6 +781,16 @@ export default function BrowserScreen() {
     },
     [activeChip, selectedEngine, activeTab.id, updateTab]
   );
+
+  // ─ navigate from history ─
+  useEffect(() => {
+    if (pendingNavUrl) {
+      setPendingNavUrl(null);
+      navigate(pendingNavUrl);
+    }
+    // navigate and setPendingNavUrl are stable useCallback refs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingNavUrl]);
 
   function goHome() {
     setActiveUrl("");
@@ -818,26 +830,37 @@ export default function BrowserScreen() {
     updateTab(activeTab.id, { url });
   }
 
-  // Debounced handler: only enable pull-to-refresh after resting at top for 700ms.
-  // Without debounce, a fast scroll back to top immediately enables RefreshControl
-  // and any slight upward flick accidentally triggers a refresh.
-  function handleScrollAtTop(atTop: boolean) {
-    if (scrollTopTimerRef.current) {
-      clearTimeout(scrollTopTimerRef.current);
-      scrollTopTimerRef.current = null;
-    }
-    if (!atTop) {
-      setIsAtScrollTop(false);
-    } else {
-      scrollTopTimerRef.current = setTimeout(() => {
-        setIsAtScrollTop(true);
-      }, 700);
-    }
-  }
+  const PULL_THRESHOLD = 72;
+  const PULL_HOLD_MS = 1100;
 
-  function handleRefresh() {
-    setIsRefreshing(true);
-    browserRef.current?.reload();
+  function handlePullGesture(type: string, dy: number) {
+    if (isRefreshing) return;
+    if (type === "pull") {
+      const progress = Math.min(dy / PULL_THRESHOLD, 1.4);
+      pullProgress.setValue(progress);
+      if (dy >= PULL_THRESHOLD) {
+        if (!pullHoldTimer.current) {
+          pullHoldTimer.current = setTimeout(() => {
+            pullHoldTimer.current = null;
+            setIsRefreshing(true);
+            browserRef.current?.reload();
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            Animated.spring(pullProgress, { toValue: 0, useNativeDriver: true, friction: 8 }).start();
+          }, PULL_HOLD_MS);
+        }
+      } else {
+        if (pullHoldTimer.current) {
+          clearTimeout(pullHoldTimer.current);
+          pullHoldTimer.current = null;
+        }
+      }
+    } else {
+      if (pullHoldTimer.current) {
+        clearTimeout(pullHoldTimer.current);
+        pullHoldTimer.current = null;
+      }
+      Animated.spring(pullProgress, { toValue: 0, useNativeDriver: true, friction: 8 }).start();
+    }
   }
 
   function handleAiHideResult(success: boolean) {
@@ -1234,20 +1257,35 @@ export default function BrowserScreen() {
           aiHiddenCount={aiHiddenCount}
         />
       ) : (
-        <ScrollView
-          style={styles.webviewContainer}
-          contentContainerStyle={{ flex: 1 }}
-          scrollEnabled={isAtScrollTop}
-          refreshControl={
-            <RefreshControl
-              refreshing={isRefreshing}
-              onRefresh={handleRefresh}
-              tintColor="#7B5CFF"
-              colors={["#7B5CFF"]}
-              progressBackgroundColor="#10101E"
-            />
-          }
-        >
+        <View style={styles.webviewContainer}>
+          {/* Pull-to-refresh indicator — slides down from top on deliberate hold-pull */}
+          <Animated.View
+            style={[
+              styles.pullIndicator,
+              {
+                transform: [{
+                  translateY: pullProgress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [-52, 0],
+                    extrapolate: "clamp",
+                  }),
+                }],
+                opacity: pullProgress.interpolate({
+                  inputRange: [0, 0.2, 1],
+                  outputRange: [0, 0.5, 1],
+                  extrapolate: "clamp",
+                }),
+              },
+            ]}
+            pointerEvents="none"
+          >
+            <View style={[styles.pullPill, { backgroundColor: "#10101E", borderColor: "#2A2A3C" }]}>
+              <Feather name="refresh-cw" size={12} color="#7B5CFF" />
+              <Text style={styles.pullText}>
+                {isRefreshing ? "Refreshing…" : "Hold to refresh"}
+              </Text>
+            </View>
+          </Animated.View>
           <BrowserView
             key={`${activeTab.id}-${loadKey}`}
             ref={browserRef}
@@ -1263,14 +1301,14 @@ export default function BrowserScreen() {
             onNavigationRequest={handleNavigationRequest}
             onAiHideResult={handleAiHideResult}
             onTextSelection={handleTextSelection}
-            onScrollAtTop={handleScrollAtTop}
+            onPullGesture={handlePullGesture}
           />
-        </ScrollView>
+        </View>
       )}
 
       {/* ── Browser footer ── */}
       {!isHome && (
-        <View style={[styles.footer, { backgroundColor: colors.toolbar, borderTopColor: colors.border, paddingBottom: insets.bottom > 0 ? insets.bottom - 8 : 0 }]}>
+        <View style={[styles.footer, { backgroundColor: colors.toolbar, borderTopColor: colors.border, paddingBottom: insets.bottom }]}>
           <FooterBtn
             icon="arrow-left"
             color={canGoBack ? colors.foreground : colors.mutedForeground}
@@ -1589,13 +1627,16 @@ const styles = StyleSheet.create({
   aiToastText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
 
   // WebView container
-  webviewContainer: { flex: 1, backgroundColor: "#080810" },
+  webviewContainer: { flex: 1, backgroundColor: "#080810", overflow: "hidden" },
 
-  // Browser footer
+  // Pull-to-refresh indicator
+  pullIndicator: { position: "absolute", top: 0, left: 0, right: 0, alignItems: "center", zIndex: 100, paddingTop: 10 },
+  pullPill: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, elevation: 6 },
+  pullText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#7B5CFF" },
+
+  // Browser footer — no fixed height; footerBtn children define the 54px tap area
   footer: {
-    height: 54,
     flexDirection: "row",
-    alignItems: "center",
     borderTopWidth: 1,
   },
   footerBtn: {
