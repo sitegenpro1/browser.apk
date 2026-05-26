@@ -1215,7 +1215,7 @@ export default function BrowserScreen() {
               <Feather name="book-open" size={13} color={isReaderMode ? colors.primary : colors.mutedForeground} />
             </Pressable>
             {/* Shield indicator */}
-            {currentDomain && reputation && reputation.tier !== "clean" && (
+            {!!currentDomain && !!reputation && reputation.tier !== "clean" && (
               <Pressable
                 style={({ pressed }) => [styles.navBtn, { opacity: pressed ? 0.5 : 1 }]}
                 onPress={() => router.push({ pathname: "/(tabs)/check", params: { domain: currentDomain } })}
@@ -1307,7 +1307,7 @@ export default function BrowserScreen() {
       )}
 
       {/* ── Download started toast ── */}
-      {downloadToast && (
+      {!!downloadToast && (
         <Pressable
           style={[styles.aiToast, { backgroundColor: colors.clean + "18" }]}
           onPress={() => router.push("/downloads")}
@@ -1362,6 +1362,7 @@ export default function BrowserScreen() {
             style={[
               styles.pullIndicator,
               {
+                pointerEvents: "none",
                 transform: [{
                   translateY: pullProgress.interpolate({
                     inputRange: [0, 1],
@@ -1376,7 +1377,6 @@ export default function BrowserScreen() {
                 }),
               },
             ]}
-            pointerEvents="none"
           >
             <View style={[styles.pullPill, { backgroundColor: "#10101E", borderColor: "#2A2A3C" }]}>
               <Feather name="refresh-cw" size={12} color="#7B5CFF" />
