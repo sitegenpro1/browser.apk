@@ -334,7 +334,7 @@ function FooterBtn({
       disabled={disabled}
       hitSlop={4}
     >
-      <Feather name={icon} size={20} color={color} />
+      <Feather name={icon} size={18} color={color} />
       {badge != null && badge > 0 && (
         <View style={[styles.footerBadge, { backgroundColor: color }]}>
           <Text style={styles.footerBadgeText}>{badge > 9 ? "9+" : badge}</Text>
@@ -1141,7 +1141,7 @@ export default function BrowserScreen() {
               disabled={!canGoBack}
               hitSlop={6}
             >
-              <Feather name="arrow-left" size={17} color={colors.foreground} />
+              <Feather name="arrow-left" size={15} color={colors.foreground} />
             </Pressable>
             <Pressable
               style={({ pressed }) => [styles.navBtn, { opacity: canGoForward ? (pressed ? 0.5 : 1) : 0.25 }]}
@@ -1149,7 +1149,7 @@ export default function BrowserScreen() {
               disabled={!canGoForward}
               hitSlop={6}
             >
-              <Feather name="arrow-right" size={17} color={colors.foreground} />
+              <Feather name="arrow-right" size={15} color={colors.foreground} />
             </Pressable>
           </View>
         )}
@@ -1204,7 +1204,7 @@ export default function BrowserScreen() {
               onPress={() => isLoading ? browserRef.current?.stopLoading() : browserRef.current?.reload()}
               hitSlop={6}
             >
-              <Feather name={isLoading ? "x" : "refresh-cw"} size={15} color={colors.foreground} />
+              <Feather name={isLoading ? "x" : "refresh-cw"} size={13} color={colors.foreground} />
             </Pressable>
             {/* Reader mode shortcut */}
             <Pressable
@@ -1212,7 +1212,7 @@ export default function BrowserScreen() {
               onPress={toggleReaderMode}
               hitSlop={6}
             >
-              <Feather name="book-open" size={15} color={isReaderMode ? colors.primary : colors.mutedForeground} />
+              <Feather name="book-open" size={13} color={isReaderMode ? colors.primary : colors.mutedForeground} />
             </Pressable>
             {/* Shield indicator */}
             {currentDomain && reputation && reputation.tier !== "clean" && (
@@ -1651,46 +1651,46 @@ const styles = StyleSheet.create({
 
   // Toolbar
   toolbar: {
-    height: 54,
+    height: 46,
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 8,
-    gap: 4,
+    paddingHorizontal: 6,
+    gap: 3,
   },
 
   // Tabs button
   tabsBtn: {
-    width: 30,
-    height: 24,
-    borderRadius: 7,
-    borderWidth: 2,
+    width: 28,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 2,
+    marginRight: 1,
   },
-  tabsBtnText: { fontSize: 11, fontFamily: "Inter_700Bold", lineHeight: 13 },
+  tabsBtnText: { fontSize: 10, fontFamily: "Inter_700Bold", lineHeight: 12 },
 
-  navBtns: { flexDirection: "row", gap: 2 },
+  navBtns: { flexDirection: "row", gap: 1 },
   navBtn: {
-    width: 34,
-    height: 34,
+    width: 30,
+    height: 30,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 10,
+    borderRadius: 8,
   },
   addressBar: {
     flex: 1,
-    height: 38,
-    borderRadius: 12,
+    height: 32,
+    borderRadius: 10,
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
   },
   addressInput: {
     flex: 1,
     fontSize: 13,
     fontFamily: "Inter_500Medium",
-    height: 38,
+    height: 32,
     padding: 0,
   },
   addressDisplay: {
@@ -1738,29 +1738,29 @@ const styles = StyleSheet.create({
   pullPill: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, elevation: 6 },
   pullText: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#7B5CFF" },
 
-  // Browser footer — no fixed height; footerBtn children define the 54px tap area
+  // Browser footer
   footer: {
     flexDirection: "row",
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   footerBtn: {
     flex: 1,
-    height: 54,
+    height: 42,
     alignItems: "center",
     justifyContent: "center",
   },
   footerBadge: {
     position: "absolute",
-    top: 7,
-    right: 7,
-    minWidth: 15,
-    height: 15,
-    borderRadius: 8,
+    top: 5,
+    right: 6,
+    minWidth: 13,
+    height: 13,
+    borderRadius: 7,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 2,
   },
-  footerBadgeText: { fontSize: 8, fontFamily: "Inter_700Bold", color: "#fff" },
+  footerBadgeText: { fontSize: 7, fontFamily: "Inter_700Bold", color: "#fff" },
 
   // Blocked domain
   blockedScreen: {

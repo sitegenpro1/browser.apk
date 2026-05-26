@@ -1,4 +1,3 @@
-import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import React, {
   createContext,
@@ -8,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { Platform } from "react-native";
 
 import { generateId } from "@/lib/generateId";
 import { safeGet, safeSet } from "@/lib/safeStorage";
@@ -40,7 +40,6 @@ type DownloadContextValue = {
 const DownloadContext = createContext<DownloadContextValue | null>(null);
 
 const DOWNLOADS_KEY = "hwb_downloads_v1";
-export const DOWNLOADS_DIR = (FileSystem.documentDirectory ?? "") + "Downloads/";
 
 function getFilenameFromUrl(url: string, suggested?: string): string {
   if (suggested && suggested.trim()) return suggested.trim();
@@ -65,7 +64,8 @@ export { formatBytes };
 
 export function DownloadProvider({ children }: { children: React.ReactNode }) {
   const [downloads, setDownloads] = useState<DownloadItem[]>([]);
-  const downloadRefs = useRef<Record<string, FileSystem.DownloadResumable>>({});
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const downloadRefs = useRef<Record<string, any>>({});
 
   useEffect(() => {
     safeGet<DownloadItem[]>(DOWNLOADS_KEY, []).then((stored) => {
@@ -73,7 +73,13 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
         setDownloads(stored.filter((d) => d.status === "completed" || d.status === "failed"));
       }
     });
-    FileSystem.makeDirectoryAsync(DOWNLOADS_DIR, { intermediates: true }).catch(() => {});
+    if (Platform.OS !== "web") {
+      // Lazy import so web bundle never loads expo-file-system
+      import("expo-file-system/legacy").then((FileSystem) => {
+        const dir = (FileSystem.documentDirectory ?? "") + "Downloads/";
+        FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
+      }).catch(() => {});
+    }
   }, []);
 
   const updateDownload = useCallback((id: string, updates: Partial<DownloadItem>) => {
@@ -89,7 +95,6 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
     (url: string, suggestedFilename?: string): string => {
       const id = generateId();
       const filename = getFilenameFromUrl(url, suggestedFilename);
-      const localUri = DOWNLOADS_DIR + id + "_" + filename;
 
       const newItem: DownloadItem = {
         id,
@@ -99,57 +104,71 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
         progress: 0,
         bytesDownloaded: 0,
         totalBytes: 0,
-        localUri,
         startedAt: new Date().toISOString(),
       };
 
       setDownloads((prev) => [newItem, ...prev]);
 
-      const resumable = FileSystem.createDownloadResumable(
-        url,
-        localUri,
-        {
-          headers: {
-            "User-Agent":
-              "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+      if (Platform.OS === "web") {
+        // On web just open in new tab
+        try { window.open(url, "_blank"); } catch {}
+        updateDownload(id, { status: "completed", progress: 1 });
+        return id;
+      }
+
+      // Native: lazy-load expo-file-system to avoid crashing web bundle
+      import("expo-file-system/legacy").then((FileSystem) => {
+        const localUri = (FileSystem.documentDirectory ?? "") + "Downloads/" + id + "_" + filename;
+        updateDownload(id, { localUri });
+
+        const resumable = FileSystem.createDownloadResumable(
+          url,
+          localUri,
+          {
+            headers: {
+              "User-Agent":
+                "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36",
+            },
           },
-        },
-        (dlProg) => {
-          const ratio =
-            dlProg.totalBytesExpectedToWrite > 0
-              ? dlProg.totalBytesWritten / dlProg.totalBytesExpectedToWrite
-              : 0;
-          updateDownload(id, {
-            status: "downloading",
-            progress: ratio,
-            bytesDownloaded: dlProg.totalBytesWritten,
-            totalBytes: dlProg.totalBytesExpectedToWrite,
+          (dlProg: { totalBytesWritten: number; totalBytesExpectedToWrite: number }) => {
+            const ratio =
+              dlProg.totalBytesExpectedToWrite > 0
+                ? dlProg.totalBytesWritten / dlProg.totalBytesExpectedToWrite
+                : 0;
+            updateDownload(id, {
+              status: "downloading",
+              progress: ratio,
+              bytesDownloaded: dlProg.totalBytesWritten,
+              totalBytes: dlProg.totalBytesExpectedToWrite,
+            });
+          }
+        );
+
+        downloadRefs.current[id] = resumable;
+
+        resumable
+          .downloadAsync()
+          .then((result: { uri: string } | undefined) => {
+            if (result) {
+              updateDownload(id, { status: "completed", progress: 1, localUri: result.uri });
+            } else {
+              updateDownload(id, { status: "failed", error: "Download returned no result" });
+            }
+          })
+          .catch((err: Error) => {
+            const msg = err?.message ?? "Unknown error";
+            if (msg.includes("cancel") || msg.includes("Cancel")) {
+              updateDownload(id, { status: "cancelled" });
+            } else {
+              updateDownload(id, { status: "failed", error: msg });
+            }
+          })
+          .finally(() => {
+            delete downloadRefs.current[id];
           });
-        }
-      );
-
-      downloadRefs.current[id] = resumable;
-
-      resumable
-        .downloadAsync()
-        .then((result) => {
-          if (result) {
-            updateDownload(id, { status: "completed", progress: 1, localUri: result.uri });
-          } else {
-            updateDownload(id, { status: "failed", error: "Download returned no result" });
-          }
-        })
-        .catch((err: Error) => {
-          const msg = err?.message ?? "Unknown error";
-          if (msg.includes("cancel") || msg.includes("Cancel")) {
-            updateDownload(id, { status: "cancelled" });
-          } else {
-            updateDownload(id, { status: "failed", error: msg });
-          }
-        })
-        .finally(() => {
-          delete downloadRefs.current[id];
-        });
+      }).catch((err: Error) => {
+        updateDownload(id, { status: "failed", error: err?.message ?? "Module load failed" });
+      });
 
       return id;
     },
@@ -160,7 +179,7 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
     (id: string) => {
       const resumable = downloadRefs.current[id];
       if (resumable) {
-        resumable.cancelAsync().catch(() => {});
+        resumable.cancelAsync?.().catch(() => {});
         delete downloadRefs.current[id];
       }
       updateDownload(id, { status: "cancelled" });
@@ -171,8 +190,10 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
   const removeDownload = useCallback((id: string) => {
     setDownloads((prev) => {
       const item = prev.find((d) => d.id === id);
-      if (item?.localUri) {
-        FileSystem.deleteAsync(item.localUri, { idempotent: true }).catch(() => {});
+      if (item?.localUri && Platform.OS !== "web") {
+        import("expo-file-system/legacy").then((FileSystem) => {
+          FileSystem.deleteAsync(item.localUri!, { idempotent: true }).catch(() => {});
+        }).catch(() => {});
       }
       const next = prev.filter((d) => d.id !== id);
       const toStore = next.filter((d) => d.status === "completed" || d.status === "failed");
@@ -186,9 +207,13 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
       const toDelete = prev.filter(
         (d) => d.status === "completed" || d.status === "failed" || d.status === "cancelled"
       );
-      toDelete.forEach((d) => {
-        if (d.localUri) FileSystem.deleteAsync(d.localUri, { idempotent: true }).catch(() => {});
-      });
+      if (Platform.OS !== "web") {
+        import("expo-file-system/legacy").then((FileSystem) => {
+          toDelete.forEach((d) => {
+            if (d.localUri) FileSystem.deleteAsync(d.localUri, { idempotent: true }).catch(() => {});
+          });
+        }).catch(() => {});
+      }
       const next = prev.filter((d) => d.status === "downloading" || d.status === "pending");
       safeSet(DOWNLOADS_KEY, []);
       return next;
@@ -197,7 +222,9 @@ export function DownloadProvider({ children }: { children: React.ReactNode }) {
 
   const openDownload = useCallback(async (item: DownloadItem) => {
     if (!item.localUri) return;
+    if (Platform.OS === "web") return;
     try {
+      const FileSystem = await import("expo-file-system/legacy");
       const info = await FileSystem.getInfoAsync(item.localUri);
       if (!info.exists) return;
       const canShare = await Sharing.isAvailableAsync();
