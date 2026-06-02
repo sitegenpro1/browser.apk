@@ -23,11 +23,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BrowserView, type BrowserViewHandle } from "@/components/BrowserView";
 import { useApp } from "@/context/AppContext";
 import { useBookmarks } from "@/context/BookmarksContext";
-import { useHistory } from "@/context/HistoryContext";
-import { useResearch } from "@/context/ResearchContext";
-import { useTabs } from "@/context/TabsContext";
+import { useClipboard } from "@/context/ClipboardContext";
 import { useDownloads } from "@/context/DownloadContext";
+import { useExtensions } from "@/context/ExtensionsContext";
+import { useFirewall } from "@/context/FirewallContext";
+import { useHistory } from "@/context/HistoryContext";
+import { useProfiles } from "@/context/ProfileContext";
+import { useResearch } from "@/context/ResearchContext";
+import { useSessions } from "@/context/SessionContext";
 import { useSafety } from "@/context/SafetyContext";
+import { useTabs } from "@/context/TabsContext";
 import { type SearchEngine, buildSearchUrl } from "@/lib/buildSearchUrl";
 import { isLikelyUrl, normalizeDomain } from "@/lib/normalizeDomain";
 import { useColors } from "@/hooks/useColors";
@@ -177,6 +182,7 @@ function ActionsSheet({
   onNewTab,
   onCopyUrl,
   onShare,
+  onSaveCapsule,
   onOpenExternal,
   onTrust,
   onBlock,
@@ -205,6 +211,7 @@ function ActionsSheet({
   onBlock: () => void;
   onReport: () => void;
   onResearch: () => void;
+  onSaveCapsule?: () => void;
 }) {
   const sections: SheetAction[][] = [
     [
@@ -236,6 +243,7 @@ function ActionsSheet({
     ],
     [
       { icon: "folder-plus", label: "Add to Research", color: colors.primary, onPress: onResearch },
+      ...(onSaveCapsule ? [{ icon: "layers" as const, label: "Save Session Capsule", color: "#7B5CFF", onPress: onSaveCapsule }] : []),
       {
         icon: "check-circle",
         label: isTrusted ? "Trusted Domain" : "Trust This Domain",
@@ -706,6 +714,11 @@ export default function BrowserScreen() {
   // ─ safety & downloads ─
   const { safetySettings, pendingPermission, setPendingPermission, incrementPopupsBlocked } = useSafety();
   const { startDownload, activeCount: downloadActiveCount } = useDownloads();
+  const { shouldBlock: firewallShouldBlock, enabled: firewallEnabled } = useFirewall();
+  const { getEffectiveUA } = useProfiles();
+  const { getInjectedJS } = useExtensions();
+  const { saveCapsule } = useSessions();
+  const { addEntry: addClipboardEntry } = useClipboard();
   const [popupToast, setPopupToast] = useState(false);
   const [downloadToast, setDownloadToast] = useState<string | null>(null);
 
@@ -958,6 +971,7 @@ export default function BrowserScreen() {
     if (text && text.length > 0) {
       setSelectedText(text);
       setShowSelectionSheet(true);
+      addClipboardEntry(text, activeUrl);
     } else {
       setShowSelectionSheet(false);
       setSelectedText("");
@@ -1405,6 +1419,9 @@ export default function BrowserScreen() {
             onDownloadRequest={handleDownloadRequest}
             onPermissionRequest={handlePermissionRequest}
             popupBlockEnabled={safetySettings.popupBlockEnabled}
+            firewallCheck={firewallEnabled ? firewallShouldBlock : undefined}
+            customUserAgent={getEffectiveUA()}
+            extraInjectedJS={getInjectedJS(activeUrl)}
           />
         </View>
       )}
@@ -1467,6 +1484,11 @@ export default function BrowserScreen() {
         onBlock={handleBlock}
         onReport={handleReport}
         onResearch={handleAddToResearch}
+        onSaveCapsule={activeUrl ? () => {
+          setShowSheet(false);
+          saveCapsule(activeUrl, activeTab.title || getDisplayUrl(activeUrl));
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        } : undefined}
       />
 
       {/* ── Text selection sheet ── */}

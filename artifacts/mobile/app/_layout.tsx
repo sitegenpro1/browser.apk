@@ -17,10 +17,15 @@ import { AppLockOverlay } from "@/components/AppLockOverlay";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AppProvider } from "@/context/AppContext";
 import { BookmarksProvider } from "@/context/BookmarksContext";
+import { ClipboardProvider } from "@/context/ClipboardContext";
 import { DownloadProvider } from "@/context/DownloadContext";
+import { ExtensionsProvider } from "@/context/ExtensionsContext";
+import { FirewallProvider } from "@/context/FirewallContext";
 import { HistoryProvider } from "@/context/HistoryContext";
+import { ProfileProvider } from "@/context/ProfileContext";
 import { ResearchProvider } from "@/context/ResearchContext";
 import { SafetyProvider } from "@/context/SafetyContext";
+import { SessionProvider } from "@/context/SessionContext";
 import { TabsProvider } from "@/context/TabsContext";
 import { VaultProvider } from "@/context/VaultContext";
 
@@ -44,6 +49,12 @@ function RootLayoutNav() {
       <Stack.Screen name="privacy" options={{ title: "Privacy Policy", headerBackTitle: "More", presentation: "card" }} />
       <Stack.Screen name="safety" options={{ title: "Safety & Privacy", headerBackTitle: "More", presentation: "card" }} />
       <Stack.Screen name="downloads" options={{ title: "Downloads", headerBackTitle: "More", presentation: "card" }} />
+      <Stack.Screen name="firewall" options={{ headerShown: false, presentation: "card" }} />
+      <Stack.Screen name="profiles" options={{ headerShown: false, presentation: "card" }} />
+      <Stack.Screen name="sessions" options={{ headerShown: false, presentation: "modal" }} />
+      <Stack.Screen name="scanner" options={{ headerShown: false, presentation: "card" }} />
+      <Stack.Screen name="extensions" options={{ headerShown: false, presentation: "card" }} />
+      <Stack.Screen name="clipboard" options={{ headerShown: false, presentation: "modal" }} />
     </Stack>
   );
 }
@@ -70,24 +81,34 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <SafetyProvider>
             <DownloadProvider>
-              <AppProvider>
-                <HistoryProvider>
-                  <BookmarksProvider>
-                    <TabsProvider>
-                      <ResearchProvider>
-                        <VaultProvider>
-                          <GestureHandlerRootView>
-                            <KeyboardProvider>
-                              <RootLayoutNav />
-                            </KeyboardProvider>
-                          </GestureHandlerRootView>
-                        </VaultProvider>
-                      </ResearchProvider>
-                    </TabsProvider>
-                  </BookmarksProvider>
-                </HistoryProvider>
-              </AppProvider>
-              <AppLockOverlay />
+              <FirewallProvider>
+                <ProfileProvider>
+                  <ExtensionsProvider>
+                    <SessionProvider>
+                      <ClipboardProvider>
+                        <AppProvider>
+                          <HistoryProvider>
+                            <BookmarksProvider>
+                              <TabsProvider>
+                                <ResearchProvider>
+                                  <VaultProvider>
+                                    <GestureHandlerRootView>
+                                      <KeyboardProvider>
+                                        <RootLayoutNav />
+                                      </KeyboardProvider>
+                                    </GestureHandlerRootView>
+                                  </VaultProvider>
+                                </ResearchProvider>
+                              </TabsProvider>
+                            </BookmarksProvider>
+                          </HistoryProvider>
+                        </AppProvider>
+                        <AppLockOverlay />
+                      </ClipboardProvider>
+                    </SessionProvider>
+                  </ExtensionsProvider>
+                </ProfileProvider>
+              </FirewallProvider>
             </DownloadProvider>
           </SafetyProvider>
         </QueryClientProvider>

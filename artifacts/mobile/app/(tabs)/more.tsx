@@ -6,9 +6,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useApp } from "@/context/AppContext";
 import { useBookmarks } from "@/context/BookmarksContext";
+import { useClipboard } from "@/context/ClipboardContext";
 import { useDownloads } from "@/context/DownloadContext";
+import { useExtensions } from "@/context/ExtensionsContext";
+import { useFirewall } from "@/context/FirewallContext";
 import { useHistory } from "@/context/HistoryContext";
+import { useProfiles } from "@/context/ProfileContext";
 import { useResearch } from "@/context/ResearchContext";
+import { useSessions } from "@/context/SessionContext";
 import { useColors } from "@/hooks/useColors";
 
 const MENU: Array<{ label: string; desc: string; icon: any; href: string }> = [
@@ -29,6 +34,15 @@ const BROWSER_MENU: Array<{ label: string; desc: string; icon: any; href: string
   { label: "Password Vault", desc: "Saved credentials, stored on-device", icon: "key", href: "/vault" },
 ];
 
+const POWER_MENU: Array<{ label: string; desc: string; icon: any; href: string }> = [
+  { label: "NexusShield Firewall", desc: "Block ads, trackers & malicious content", icon: "shield", href: "/firewall" },
+  { label: "Link Scanner", desc: "Analyze URLs for threats before visiting", icon: "search", href: "/scanner" },
+  { label: "Burner Profiles", desc: "One-click temporary identity sessions", icon: "user-x", href: "/profiles" },
+  { label: "Session Capsules", desc: "Save & restore complete browsing sessions", icon: "layers", href: "/sessions" },
+  { label: "Extensions", desc: "Custom scripts, cookie erasers & more", icon: "code", href: "/extensions" },
+  { label: "Smart Clipboard", desc: "Clipboard history with source tracking", icon: "clipboard", href: "/clipboard" },
+];
+
 export default function MoreScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -38,6 +52,11 @@ export default function MoreScreen() {
   const { downloads } = useDownloads();
   const { history, isPrivateMode } = useHistory();
   const { sources } = useResearch();
+  const firewall = useFirewall();
+  const profiles = useProfiles();
+  const sessions = useSessions();
+  const clipboard = useClipboard();
+  const ext = useExtensions();
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : 0;
@@ -47,6 +66,14 @@ export default function MoreScreen() {
     "/bookmarks": bookmarks.length,
     "/research": sources.length,
     "/downloads": downloads.length,
+  };
+
+  const powerCounts: Record<string, number | string> = {
+    "/firewall": firewall.blockedCount,
+    "/profiles": profiles.activeProfile ? 1 : 0,
+    "/sessions": sessions.capsules.length,
+    "/clipboard": clipboard.history.length,
+    "/extensions": Object.values(ext.builtIns).filter(Boolean).length + ext.customScripts.filter((s) => s.enabled).length,
   };
 
   return (
@@ -72,6 +99,51 @@ export default function MoreScreen() {
             <Text style={[styles.privateNoteText, { color: colors.primary }]}>Private mode is ON</Text>
           </View>
         )}
+      </View>
+
+      {/* Power Tools section */}
+      <View>
+        <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>Power Tools</Text>
+        <View style={[styles.menuGroup, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          {POWER_MENU.map((item, i) => {
+            const count = powerCounts[item.href];
+            const isFirewall = item.href === "/firewall";
+            const isProfile = item.href === "/profiles";
+            const badgeColor = isFirewall && firewall.enabled ? colors.clean : colors.primary;
+            const badgeText = isFirewall
+              ? (firewall.enabled ? "ON" : "OFF")
+              : isProfile && profiles.activeProfile
+              ? profiles.activeProfile.name
+              : typeof count === "number" && count > 0
+              ? String(count)
+              : null;
+            return (
+              <React.Fragment key={item.href}>
+                <Pressable
+                  style={({ pressed }) => [styles.menuRow, { opacity: pressed ? 0.6 : 1 }]}
+                  onPress={() => router.push(item.href as any)}
+                >
+                  <View style={[styles.menuIcon, { backgroundColor: colors.primary + "1a" }]}>
+                    <Feather name={item.icon} size={16} color={colors.primary} />
+                  </View>
+                  <View style={styles.menuText}>
+                    <Text style={[styles.menuLabel, { color: colors.foreground }]}>{item.label}</Text>
+                    <Text style={[styles.menuDesc, { color: colors.mutedForeground }]}>{item.desc}</Text>
+                  </View>
+                  {badgeText && (
+                    <View style={[styles.countBadge, { backgroundColor: badgeColor + "20" }]}>
+                      <Text style={[styles.countBadgeText, { color: badgeColor }]} numberOfLines={1}>
+                        {badgeText}
+                      </Text>
+                    </View>
+                  )}
+                  <Feather name="chevron-right" size={15} color={colors.mutedForeground} />
+                </Pressable>
+                {i < POWER_MENU.length - 1 && <View style={[styles.sep, { backgroundColor: colors.border }]} />}
+              </React.Fragment>
+            );
+          })}
+        </View>
       </View>
 
       {/* Browser tools section */}

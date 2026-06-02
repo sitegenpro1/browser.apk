@@ -41,6 +41,9 @@ type Props = {
     deny: () => void;
   }) => void;
   popupBlockEnabled?: boolean;
+  customUserAgent?: string;
+  firewallCheck?: (url: string) => boolean;
+  extraInjectedJS?: string;
 };
 
 // Web platform stub — real browsing runs on Android via react-native-webview.

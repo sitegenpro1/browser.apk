@@ -42,6 +42,9 @@ type Props = {
     deny: () => void;
   }) => void;
   popupBlockEnabled?: boolean;
+  customUserAgent?: string;
+  firewallCheck?: (url: string) => boolean;
+  extraInjectedJS?: string;
 };
 
 const BLOCKED_SCHEMES = ["javascript:", "data:", "file:", "intent:", "vbscript:", "blob:"];
@@ -604,11 +607,18 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     onDownloadRequest,
     onPermissionRequest,
     popupBlockEnabled,
+    customUserAgent,
+    firewallCheck,
+    extraInjectedJS,
   } = props;
 
   const webViewRef = useRef<WebView>(null);
   const popupBlockEnabledRef = useRef(popupBlockEnabled);
   popupBlockEnabledRef.current = popupBlockEnabled;
+  const firewallCheckRef = useRef(firewallCheck);
+  firewallCheckRef.current = firewallCheck;
+  const extraInjectedJSRef = useRef(extraInjectedJS);
+  extraInjectedJSRef.current = extraInjectedJS;
   const [hasError, setHasError] = useState(false);
   const [errorInfo, setErrorInfo] = useState<BrowserError | null>(null);
   const currentUrlRef = useRef(url);
@@ -669,6 +679,12 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
 
     // Download link interception
     webViewRef.current?.injectJavaScript(DOWNLOAD_DETECT_SCRIPT);
+
+    // Extension injected scripts (CSS/JS via ExtensionsContext)
+    const extraJS = extraInjectedJSRef.current;
+    if (extraJS) {
+      webViewRef.current?.injectJavaScript(extraJS);
+    }
   }
 
   function handleNavChange(state: WebViewNavigation) {
@@ -721,6 +737,9 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
     for (const scheme of BLOCKED_SCHEMES) {
       if (lower.startsWith(scheme)) return false;
     }
+
+    // NexusShield firewall check
+    if (firewallCheckRef.current?.(reqUrl)) return false;
 
     // Intercept download URLs — hand off to download manager
     if (isDownloadUrl(reqUrl)) {
@@ -813,7 +832,7 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
         });
       }}
       style={styles.webview}
-      userAgent="Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+      userAgent={customUserAgent ?? "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"}
       startInLoadingState
       renderLoading={() => <View style={styles.loadingPlaceholder} />}
       androidLayerType="hardware"
