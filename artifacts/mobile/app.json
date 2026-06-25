@@ -27,7 +27,7 @@
     "android": {
       "package": "com.humanwebbrowser.app",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/icon.png",
+        "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#080810"
       },
       "softwareKeyboardLayoutMode": "pan",
