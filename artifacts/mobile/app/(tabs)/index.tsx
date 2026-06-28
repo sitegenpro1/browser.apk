@@ -1,11 +1,14 @@
 import { Feather } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
+import * as Location from "expo-location";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Animated,
+  BackHandler,
+  Image,
   Keyboard,
   Linking,
   Modal,
@@ -83,6 +86,110 @@ function getDisplayUrl(url: string): string {
     return url;
   }
 }
+
+/** Strip strategy/tracking params before showing URL in edit field */
+function getCleanEditUrl(url: string): string {
+  if (!url) return "";
+  try {
+    const u = new URL(url);
+    const HIDDEN_PARAMS = ["udm", "kae", "k1", "kp", "summary", "source", "kae", "_x_tr_sl", "_x_tr_tl"];
+    HIDDEN_PARAMS.forEach((p) => u.searchParams.delete(p));
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
+// ── Weather widget ─────────────────────────────────────────────────────────
+
+const WMO_ICON: Record<number, string> = {
+  0: "sun", 1: "sun", 2: "cloud", 3: "cloud",
+  45: "wind", 48: "wind",
+  51: "cloud-drizzle", 53: "cloud-drizzle", 55: "cloud-drizzle",
+  61: "cloud-rain", 63: "cloud-rain", 65: "cloud-rain",
+  71: "cloud-snow", 73: "cloud-snow", 75: "cloud-snow",
+  80: "cloud-rain", 81: "cloud-rain", 82: "cloud-rain",
+  95: "zap", 96: "zap", 99: "zap",
+};
+const WMO_LABEL: Record<number, string> = {
+  0: "Clear", 1: "Sunny", 2: "Partly Cloudy", 3: "Overcast",
+  45: "Foggy", 48: "Foggy",
+  51: "Drizzle", 53: "Drizzle", 55: "Heavy Drizzle",
+  61: "Light Rain", 63: "Rain", 65: "Heavy Rain",
+  71: "Light Snow", 73: "Snow", 75: "Heavy Snow",
+  80: "Showers", 81: "Showers", 82: "Heavy Showers",
+  95: "Thunderstorm", 96: "Thunderstorm", 99: "Hail Storm",
+};
+
+function WeatherWidget({ colors }: { colors: ColorsType }) {
+  const [weather, setWeather] = useState<{ temp: number; code: number; wind: number } | null>(null);
+  const [permDenied, setPermDenied] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function fetchWeather() {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") { setPermDenied(true); setLoading(false); return; }
+        const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
+        const { latitude, longitude } = loc.coords;
+        const res = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${latitude.toFixed(4)}&longitude=${longitude.toFixed(4)}&current_weather=true`
+        );
+        const json = await res.json();
+        if (!cancelled && json?.current_weather) {
+          setWeather({
+            temp: Math.round(json.current_weather.temperature),
+            code: json.current_weather.weathercode,
+            wind: Math.round(json.current_weather.windspeed),
+          });
+        }
+      } catch {}
+      if (!cancelled) setLoading(false);
+    }
+    fetchWeather();
+    return () => { cancelled = true; };
+  }, []);
+
+  if (permDenied || (!loading && !weather)) return null;
+
+  if (loading) {
+    return (
+      <View style={[wxStyles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <Feather name="cloud" size={16} color={colors.mutedForeground} />
+        <Text style={[wxStyles.label, { color: colors.mutedForeground }]}>Getting weather…</Text>
+      </View>
+    );
+  }
+
+  const wmoCode = weather!.code;
+  const icon = WMO_ICON[wmoCode] ?? "cloud";
+  const label = WMO_LABEL[wmoCode] ?? "Weather";
+
+  return (
+    <View style={[wxStyles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <Feather name={icon as any} size={20} color={colors.primary} />
+      <Text style={[wxStyles.temp, { color: colors.foreground }]}>{weather!.temp}°C</Text>
+      <Text style={[wxStyles.label, { color: colors.mutedForeground }]}>{label}</Text>
+      <View style={wxStyles.spacer} />
+      <Feather name="wind" size={12} color={colors.mutedForeground} />
+      <Text style={[wxStyles.wind, { color: colors.mutedForeground }]}>{weather!.wind} km/h</Text>
+    </View>
+  );
+}
+
+const wxStyles = StyleSheet.create({
+  card: {
+    flexDirection: "row", alignItems: "center", gap: 8,
+    borderRadius: 14, borderWidth: 1,
+    paddingHorizontal: 14, paddingVertical: 10,
+  },
+  temp: { fontSize: 18, fontFamily: "Inter_700Bold" },
+  label: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  wind: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  spacer: { flex: 1 },
+});
 
 type ColorsType = ReturnType<typeof import("@/hooks/useColors").useColors>;
 
@@ -427,9 +534,11 @@ function HomeTab({
       {/* ── Hero ── */}
       <View style={homeStyles.hero}>
         <View style={[homeStyles.logoRing, { borderColor: colors.primary + "50", backgroundColor: colors.primary + "18" }]}>
-          <View style={[homeStyles.logoInner, { backgroundColor: colors.primary }]}>
-            <Text style={homeStyles.logoLetter}>H</Text>
-          </View>
+          <Image
+            source={require("@/assets/images/icon.png")}
+            style={homeStyles.logoImage}
+            resizeMode="cover"
+          />
         </View>
         <Text style={[homeStyles.heroTitle, { color: colors.foreground }]}>Human Web</Text>
         <Text style={[homeStyles.heroSub, { color: colors.primary }]}>No AI Overviews. Real results.</Text>
@@ -552,6 +661,9 @@ function HomeTab({
         })}
       </View>
 
+      {/* ── Weather ── */}
+      <WeatherWidget colors={colors} />
+
       {/* ── Stats bar ── */}
       <View style={[homeStyles.statsBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={homeStyles.statCell}>
@@ -581,12 +693,11 @@ const homeStyles = StyleSheet.create({
   logoRing: {
     width: 80, height: 80, borderRadius: 24, borderWidth: 2,
     alignItems: "center", justifyContent: "center", marginBottom: 4,
+    overflow: "hidden",
   },
-  logoInner: {
-    width: 56, height: 56, borderRadius: 16,
-    alignItems: "center", justifyContent: "center",
+  logoImage: {
+    width: 76, height: 76, borderRadius: 22,
   },
-  logoLetter: { fontSize: 28, fontFamily: "Inter_700Bold", color: "#fff" },
   heroTitle: { fontSize: 26, fontFamily: "Inter_700Bold", letterSpacing: -0.8 },
   heroSub: { fontSize: 13, fontFamily: "Inter_600SemiBold", letterSpacing: 0.2 },
 
@@ -820,6 +931,19 @@ export default function BrowserScreen() {
     );
   }, [pendingPermission]);
 
+  // ─ Android hardware back button ─
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (showSheet) { setShowSheet(false); return true; }
+      if (showFindBar) { setShowFindBar(false); return true; }
+      if (isEditingAddress) { setIsEditingAddress(false); setAddressInput(activeUrl ? getDisplayUrl(activeUrl) : ""); return true; }
+      if (canGoBack) { browserRef.current?.goBack(); return true; }
+      if (!isHome) { goHome(); return true; }
+      return false;
+    });
+    return () => sub.remove();
+  }, [showSheet, showFindBar, isEditingAddress, canGoBack, isHome, activeUrl]);
+
   // ─ navigate ─
   const navigate = useCallback(
     (input: string) => {
@@ -940,10 +1064,36 @@ export default function BrowserScreen() {
   }
 
   function handleDownloadRequest(url: string, filename: string) {
-    startDownload(url, filename);
     const name = filename || url.split("/").pop() || "file";
-    setDownloadToast(name.length > 40 ? name.slice(0, 40) + "\u2026" : name);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const displayName = name.length > 40 ? name.slice(0, 40) + "\u2026" : name;
+    Alert.alert(
+      "Download File",
+      `Save "${displayName}" to your device?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Download",
+          onPress: async () => {
+            if (Platform.OS === "android") {
+              try {
+                const { PermissionsAndroid } = await import("react-native");
+                const granted = await PermissionsAndroid.request(
+                  PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
+                  { title: "Storage Permission", message: "Human Web Browser needs storage access to save files.", buttonPositive: "Allow" }
+                );
+                if (granted !== PermissionsAndroid.RESULTS.GRANTED && granted !== "never_ask_again") {
+                  Alert.alert("Permission Denied", "Storage permission is required to download files.");
+                  return;
+                }
+              } catch {}
+            }
+            startDownload(url, filename);
+            setDownloadToast(displayName);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          },
+        },
+      ]
+    );
   }
 
   function handlePermissionRequest(req: {
@@ -1174,7 +1324,7 @@ export default function BrowserScreen() {
           onPress={() => {
             if (!isEditingAddress) {
               setIsEditingAddress(true);
-              setAddressInput(activeUrl || "");
+              setAddressInput(getCleanEditUrl(activeUrl || ""));
               setTimeout(() => addressRef.current?.focus(), 40);
             }
           }}
@@ -1192,7 +1342,7 @@ export default function BrowserScreen() {
             style={[styles.addressInput, { color: colors.foreground }]}
             value={isEditingAddress ? addressInput : activeUrl ? getDisplayUrl(activeUrl) : ""}
             onChangeText={setAddressInput}
-            onFocus={() => { setIsEditingAddress(true); setAddressInput(activeUrl || ""); }}
+            onFocus={() => { setIsEditingAddress(true); setAddressInput(getCleanEditUrl(activeUrl || "")); }}
             onBlur={() => { setIsEditingAddress(false); setAddressInput(activeUrl ? getDisplayUrl(activeUrl) : ""); }}
             onSubmitEditing={() => navigate(addressInput)}
             placeholder="Search or enter address"
@@ -1767,7 +1917,7 @@ const styles = StyleSheet.create({
   },
   footerBtn: {
     flex: 1,
-    height: 42,
+    height: 34,
     alignItems: "center",
     justifyContent: "center",
   },

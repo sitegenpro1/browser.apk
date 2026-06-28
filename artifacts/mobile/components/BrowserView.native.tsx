@@ -755,12 +755,19 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
         return false;
       }
       // Enforce Web Mode on fresh Google searches that have no udm= and no tbm= already.
-      // This preserves free navigation to Images (udm=2), Videos (udm=7), News, Forums, etc.
-      if (!reqUrl.includes("udm=") && !reqUrl.includes("tbm=")) {
+      // Skip pagination (start=) and in-page navigations to avoid breaking "More results".
+      if (!reqUrl.includes("udm=") && !reqUrl.includes("tbm=") && !reqUrl.includes("start=")) {
         const sep = reqUrl.includes("?") ? "&" : "?";
         const corrected = reqUrl + sep + "udm=14";
-        onNavigationRequest?.(corrected);
-        return false;
+        // Inject via JS redirect to avoid WebView error flash on navigation block
+        setTimeout(() => {
+          try {
+            webViewRef.current?.injectJavaScript(
+              `(function(){try{location.replace(${JSON.stringify(corrected)});}catch(e){}})();true;`
+            );
+          } catch {}
+        }, 100);
+        return true;
       }
     }
 
