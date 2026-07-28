@@ -775,8 +775,11 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
   }
 
   function handleError(event: any) {
+    const statusCode = event.nativeEvent?.statusCode;
     const err: BrowserError = {
-      description: event.nativeEvent?.description ?? "Failed to load page",
+      description:
+        event.nativeEvent?.description ??
+        (statusCode ? `The page returned HTTP ${statusCode}` : "Failed to load page"),
       code: event.nativeEvent?.code ?? -1,
       url: event.nativeEvent?.url ?? url,
     };
@@ -824,7 +827,7 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
       onLoadProgress={({ nativeEvent }) => onLoadProgress?.(nativeEvent.progress)}
       onError={handleError}
       onHttpError={(event) => {
-        if (event.nativeEvent.statusCode >= 500) handleError(event);
+        if (event.nativeEvent.statusCode >= 400) handleError(event);
       }}
       onShouldStartLoadWithRequest={handleShouldStartLoad}
       onMessage={handleMessage}
@@ -841,9 +844,10 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
       style={styles.webview}
       contentInsetAdjustmentBehavior="never"
       automaticallyAdjustContentInsets={false}
+      cacheEnabled
+      nestedScrollEnabled
+      overScrollMode="never"
       userAgent={customUserAgent ?? "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"}
-      startInLoadingState
-      renderLoading={() => <View style={styles.loadingPlaceholder} />}
       androidLayerType="hardware"
     />
   );
@@ -851,7 +855,6 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
 
 const styles = StyleSheet.create({
   webview: { flex: 1, backgroundColor: "#FFFFFF" },
-  loadingPlaceholder: { ...StyleSheet.absoluteFillObject, backgroundColor: "#FFFFFF" },
   error: {
     flex: 1,
     backgroundColor: "#0A0A0F",
