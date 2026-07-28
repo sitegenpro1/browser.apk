@@ -1903,7 +1903,7 @@ const styles = StyleSheet.create({
   aiToastText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
 
   // WebView container
-  webviewContainer: { flex: 1, backgroundColor: "#080810", overflow: "hidden" },
+  webviewContainer: { flex: 1, backgroundColor: "#FFFFFF" },
 
   // Pull-to-refresh indicator
   pullIndicator: { position: "absolute", top: 0, left: 0, right: 0, alignItems: "center", zIndex: 100, paddingTop: 10 },

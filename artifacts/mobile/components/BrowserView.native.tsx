@@ -839,6 +839,8 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
         });
       }}
       style={styles.webview}
+      contentInsetAdjustmentBehavior="never"
+      automaticallyAdjustContentInsets={false}
       userAgent={customUserAgent ?? "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"}
       startInLoadingState
       renderLoading={() => <View style={styles.loadingPlaceholder} />}
@@ -848,8 +850,8 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
 });
 
 const styles = StyleSheet.create({
-  webview: { flex: 1, backgroundColor: "#080810" },
-  loadingPlaceholder: { flex: 1, backgroundColor: "#080810" },
+  webview: { flex: 1, backgroundColor: "#FFFFFF" },
+  loadingPlaceholder: { ...StyleSheet.absoluteFillObject, backgroundColor: "#FFFFFF" },
   error: {
     flex: 1,
     backgroundColor: "#0A0A0F",
