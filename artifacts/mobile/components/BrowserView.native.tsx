@@ -139,9 +139,10 @@ const GOOGLE_AI_HIDE_SCRIPT = `
     function hideByText(root) {
       if (!root || !root.querySelectorAll) return;
       try {
-        // Scan headings, nav tab links, and known Google tab/chip containers
+        // Scan only Google's own navigation and feature containers. Search-result
+        // headings are intentionally excluded so results about AI remain visible.
         var els = root.querySelectorAll(
-          'h1,h2,h3,h4,[role="heading"],.HDFzf,.sATSHe,.oIk2Cb,.hdtb-mitem,a.nPDzT,a.LatpMc,[role="tab"]'
+          '.sATSHe,.oIk2Cb,.hdtb-mitem,a.nPDzT,a.LatpMc,[role="tab"]'
         );
         for (var i = 0; i < els.length; i++) {
           var el = els[i];
@@ -850,6 +851,7 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
       cacheEnabled
       nestedScrollEnabled
       overScrollMode="never"
+      directionalLockEnabled
       userAgent={customUserAgent ?? "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"}
       androidLayerType="hardware"
     />
