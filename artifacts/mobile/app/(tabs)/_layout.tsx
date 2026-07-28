@@ -45,7 +45,7 @@ function ClassicTabLayout() {
   const isAndroid = Platform.OS === "android";
   const isWeb = Platform.OS === "web";
 
-  const baseHeight = isWeb ? 62 : 58;
+  const baseHeight = isWeb ? 54 : 50;
   const tabBarHeight = baseHeight + (isAndroid ? insets.bottom : 0);
 
   return (
@@ -62,6 +62,7 @@ function ClassicTabLayout() {
           elevation: 8,
           height: tabBarHeight,
           paddingBottom: isAndroid ? insets.bottom : 0,
+          paddingTop: 0,
         },
         tabBarBackground: () =>
           isIOS ? (
@@ -79,7 +80,7 @@ function ClassicTabLayout() {
           letterSpacing: 0.3,
         },
         tabBarItemStyle: {
-          paddingVertical: 5,
+          paddingVertical: 3,
         },
       }}
     >

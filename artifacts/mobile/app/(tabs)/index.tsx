@@ -1578,7 +1578,7 @@ export default function BrowserScreen() {
 
       {/* ── Browser footer ── */}
       {!isHome && (
-        <View style={[styles.footer, { backgroundColor: colors.toolbar, borderTopColor: colors.border, paddingBottom: insets.bottom }]}>
+        <View style={[styles.footer, { backgroundColor: colors.toolbar, borderTopColor: colors.border, paddingBottom: Platform.OS === "ios" ? insets.bottom : 0 }]}>
           <FooterBtn
             icon="arrow-left"
             color={canGoBack ? colors.foreground : colors.mutedForeground}
@@ -1917,7 +1917,7 @@ const styles = StyleSheet.create({
   },
   footerBtn: {
     flex: 1,
-    height: 34,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
