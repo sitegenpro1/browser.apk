@@ -821,6 +821,9 @@ export const BrowserView = forwardRef<BrowserViewHandle, Props>((props, ref) => 
       domStorageEnabled
       allowsInlineMediaPlayback
       mediaPlaybackRequiresUserAction={false}
+      injectedJavaScriptBeforeContentLoaded={
+        isGoogleSearch(url) && !isSensitivePage(url) ? GOOGLE_AI_HIDE_SCRIPT : undefined
+      }
       onNavigationStateChange={handleNavChange}
       onLoadStart={onLoadStart}
       onLoad={handleLoad}
