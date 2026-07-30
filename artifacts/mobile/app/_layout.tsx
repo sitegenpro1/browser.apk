@@ -10,7 +10,6 @@ import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AppLockOverlay } from "@/components/AppLockOverlay";
@@ -32,6 +31,18 @@ import { VaultProvider } from "@/context/VaultContext";
 SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
+const keyboardControllerModule = loadKeyboardControllerModule();
+const KeyboardProvider =
+  keyboardControllerModule?.KeyboardProvider ??
+  (({ children }: React.PropsWithChildren) => <>{children}</>);
+
+function loadKeyboardControllerModule() {
+  try {
+    return require("react-native-keyboard-controller");
+  } catch {
+    return null;
+  }
+}
 
 function RootLayoutNav() {
   return (

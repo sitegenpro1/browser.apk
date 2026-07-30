@@ -1,17 +1,25 @@
-import {
-  KeyboardAwareScrollView,
-  KeyboardAwareScrollViewProps,
-} from "react-native-keyboard-controller";
 import { Platform, ScrollView, ScrollViewProps } from "react-native";
 
-type Props = KeyboardAwareScrollViewProps & ScrollViewProps;
+type KeyboardAwareScrollViewComponent = React.ComponentType<ScrollViewProps>;
+type Props = ScrollViewProps;
+
+function getKeyboardAwareScrollView(): KeyboardAwareScrollViewComponent | null {
+  try {
+    const module = require("react-native-keyboard-controller");
+    return module.KeyboardAwareScrollView as KeyboardAwareScrollViewComponent;
+  } catch {
+    return null;
+  }
+}
 
 export function KeyboardAwareScrollViewCompat({
   children,
   keyboardShouldPersistTaps = "handled",
   ...props
 }: Props) {
-  if (Platform.OS === "web") {
+  const KeyboardAwareScrollView = getKeyboardAwareScrollView();
+
+  if (Platform.OS === "web" || !KeyboardAwareScrollView) {
     return (
       <ScrollView keyboardShouldPersistTaps={keyboardShouldPersistTaps} {...props}>
         {children}
